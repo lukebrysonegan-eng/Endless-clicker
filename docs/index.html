@@ -729,9 +729,9 @@ html.sideways .toast { position: absolute; bottom: 10px; top: auto; max-width: 3
   const visibleTiers = () => { let n = 1; for (let i = 0; i < S.rigs.length; i++) if (S.rigs[i] > 0) n = i + 2; return n; };
   function buildShop() {
     const tiers = visibleTiers(); shopTiers = tiers;
-    let h = `<button class="item bitup" id="buy-bit"><span class="nm">Sharpen the bit · level <span id="bit-lvl"></span>${S.autos.all ? '<span class="autotag">AUTO</span>' : ""}</span><span class="owned"></span><span class="ds">Each level makes every strike dig 1.9× more.</span><span class="cost" id="bit-cost"></span></button>`;
+    let h = `<button class="item bitup" id="buy-bit"><span class="nm">Sharpen the bit · level <span id="bit-lvl"></span></span><span class="owned"></span><span class="ds">Each level makes every strike dig 1.9× more.</span><span class="cost" id="bit-cost"></span></button>`;
     for (let i = 0; i < tiers; i++) {
-      h += `<button class="item" data-rig="${i}"><span class="nm">${rigName(i)}${S.autos.all ? '<span class="autotag">AUTO</span>' : ""}</span><span class="owned" id="own-${i}">0</span><span class="ds" id="ds-${i}"></span><span class="cost" id="cost-${i}"></span></button>`;
+      h += `<button class="item" data-rig="${i}"><span class="nm">${rigName(i)}${S.autos.all && i === bestRig() ? '<span class="autotag">AUTO</span>' : ""}</span><span class="owned" id="own-${i}">0</span><span class="ds" id="ds-${i}"></span><span class="cost" id="cost-${i}"></span></button>`;
     }
     h += `<div class="item locked" aria-disabled="true"><span class="nm">? ? ? ? ?</span><span class="owned"></span><span class="ds">Buy a ${rigName(tiers - 1)} to see what's next.</span><span class="cost"></span></div>`;
     el.shop.innerHTML = h;
@@ -776,35 +776,36 @@ html.sideways .toast { position: absolute; bottom: 10px; top: auto; max-width: 3
     if (!S.autos.all) {
       if (S.ore < AUTO_COST) return;
       S.ore = sub(S.ore, AUTO_COST); S.autos.all = 1; S.autoOn = true;
-      toast("Auto-buy unlocked. It buys the best rig 10 at a time, sharpens the bit and installs workshop upgrades, and stays when you cap the bore.", 5000);
+      toast("Auto-buy unlocked. It keeps buying your best rig 10 at a time and moves up to better rigs as soon as it can. It stays when you cap the bore.", 5000);
       recompute(); buildShop(); updateShop();
     } else {
       S.autoOn = !S.autoOn;
     }
     updateAutoBtn();
   });
+  // The best rig you own: the highest one on the list that you have at least one of.
+  function bestRig() { for (let i = S.rigs.length - 1; i >= 0; i--) if (S.rigs[i] > 0) return i; return 0; }
   function runAutos() {
     if (!S.autos.all || !S.autoOn || S.ore === NEG) return;
+    const before = bestRig();
     let changed = false;
-    // Buy rigs 10 at a time, always the best (highest) rig you can afford 10 of, including the next new rig.
+    // Only ever buy the best rig, 10 at a time. When 10 of the next new rig are affordable, move up to that one.
     for (let r = 0; r < 25; r++) {
-      let best = -1;
-      for (let i = S.rigs.length; i >= 0; i--) {
-        if (i > 0 && !(S.rigs[i - 1] > 0)) continue;
-        if (S.ore >= costFor(i, S.rigs[i] || 0, 10) - 1e-12) { best = i; break; }
-      }
-      if (best < 0) break;
-      const n = S.rigs[best] || 0;
-      S.ore = sub(S.ore, costFor(best, n, 10));
-      while (S.rigs.length <= best) S.rigs.push(0);
-      S.rigs[best] = n + 10; changed = true;
+      const next = S.rigs.length;
+      let pick = -1;
+      if (S.rigs.length > 0 && S.ore >= costFor(next, 0, 10) - 1e-12) pick = next;
+      else { const b = bestRig(); if (S.ore >= costFor(b, S.rigs[b] || 0, 10) - 1e-12) pick = b; }
+      if (pick < 0) break;
+      const n = S.rigs[pick] || 0;
+      S.ore = sub(S.ore, costFor(pick, n, 10));
+      while (S.rigs.length <= pick) S.rigs.push(0);
+      S.rigs[pick] = n + 10; changed = true;
     }
-    let b = 0; while (b++ < 50 && S.ore >= bitCost()) { S.ore = sub(S.ore, bitCost()); S.bit++; changed = true; }
-    for (let w = 0; w < 5; w++) {
-      const u = availableUps()[0]; if (!u || S.ore < u.cost - 1e-12) break;
-      S.ore = sub(S.ore, u.cost); S.ups[u.id] = 1; rebuildUps(); upsKey = ""; changed = true;
+    if (changed) {
+      recompute();
+      if (visibleTiers() !== shopTiers || bestRig() !== before) buildShop();
+      if (bestRig() !== before) toast(`Auto-buy moved up to ${rigName(bestRig())}.`);
     }
-    if (changed) { recompute(); if (visibleTiers() !== shopTiers) buildShop(); }
   }
   function updateShop() {
     const bc = bitCost();
