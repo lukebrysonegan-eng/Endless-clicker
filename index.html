@@ -741,13 +741,13 @@ html.sideways .toast { position: absolute; bottom: 10px; top: auto; max-width: 3
     updateShop();
   }
   // Auto-buy: one expensive purchase at the top of the page, then an on/off switch. Kept when you cap the bore.
-  const AUTO_COST = 7; // 10M ore
+  const AUTO_COST = 100; // 1 googol ore (a 1 followed by 100 zeros)
   const autoBtn = $("autobuy");
   function updateAutoBtn() {
     if (!S.autos.all) {
       autoBtn.disabled = S.ore < AUTO_COST;
       autoBtn.setAttribute("aria-pressed", "false");
-      autoBtn.innerHTML = `Unlock auto-buy<small>${fmt(AUTO_COST)} ore · kept forever</small>`;
+      autoBtn.innerHTML = `Unlock auto-buy<small>1 googol ore · kept forever</small>`;
     } else {
       autoBtn.disabled = false;
       autoBtn.setAttribute("aria-pressed", String(!!S.autoOn));
@@ -758,7 +758,7 @@ html.sideways .toast { position: absolute; bottom: 10px; top: auto; max-width: 3
     if (!S.autos.all) {
       if (S.ore < AUTO_COST) return;
       S.ore = sub(S.ore, AUTO_COST); S.autos.all = 1; S.autoOn = true;
-      toast("Auto-buy unlocked. It buys rigs, bit sharpening and workshop upgrades for you, and stays when you cap the bore.", 5000);
+      toast("Auto-buy unlocked. It buys the best rig 10 at a time, sharpens the bit and installs workshop upgrades, and stays when you cap the bore.", 5000);
       recompute(); buildShop(); updateShop();
     } else {
       S.autoOn = !S.autoOn;
@@ -768,13 +768,19 @@ html.sideways .toast { position: absolute; bottom: 10px; top: auto; max-width: 3
   function runAutos() {
     if (!S.autos.all || !S.autoOn || S.ore === NEG) return;
     let changed = false;
-    for (let i = S.rigs.length - 1; i >= 0; i--) {
-      const n = S.rigs[i] || 0, k = maxAfford(i, n);
-      if (k > 0) { S.ore = sub(S.ore, costFor(i, n, k)); S.rigs[i] = n + k; changed = true; }
+    // Buy rigs 10 at a time, always the best (highest) rig you can afford 10 of, including the next new rig.
+    for (let r = 0; r < 25; r++) {
+      let best = -1;
+      for (let i = S.rigs.length; i >= 0; i--) {
+        if (i > 0 && !(S.rigs[i - 1] > 0)) continue;
+        if (S.ore >= costFor(i, S.rigs[i] || 0, 10) - 1e-12) { best = i; break; }
+      }
+      if (best < 0) break;
+      const n = S.rigs[best] || 0;
+      S.ore = sub(S.ore, costFor(best, n, 10));
+      while (S.rigs.length <= best) S.rigs.push(0);
+      S.rigs[best] = n + 10; changed = true;
     }
-    // Keep hiring the newest rig tier too.
-    const t = S.rigs.length;
-    if (maxAfford(t, 0) > 0) { const k = maxAfford(t, 0); S.ore = sub(S.ore, costFor(t, 0, k)); S.rigs.push(k); changed = true; }
     let b = 0; while (b++ < 50 && S.ore >= bitCost()) { S.ore = sub(S.ore, bitCost()); S.bit++; changed = true; }
     for (let w = 0; w < 5; w++) {
       const u = availableUps()[0]; if (!u || S.ore < u.cost - 1e-12) break;
