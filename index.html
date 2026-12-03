@@ -146,6 +146,9 @@ header.top {
 .yard { display: flex; flex-direction: column; min-width: 0; }
 .yard-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--grid); flex-wrap: wrap; }
 .qty { display: flex; border: 1.5px solid var(--ink); }
+.autotog { border: 1.5px solid var(--ink); background: transparent; padding: 3px 9px; cursor: pointer; font-family: var(--font-mono); font-size: 0.8rem; }
+.autotog[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.autotag { font-family: var(--font-mono); font-size: 0.72rem; color: var(--accent); margin-left: 6px; letter-spacing: 0.04em; }
 .qty button { border: 0; background: transparent; padding: 3px 9px; cursor: pointer; font-family: var(--font-mono); font-size: 0.8rem; }
 .qty button + button { border-left: 1.5px solid var(--ink); }
 .qty button[aria-pressed="true"] { background: var(--ink); color: var(--panel); }
@@ -343,6 +346,7 @@ html.sideways .toast { position: absolute; bottom: 10px; top: auto; max-width: 3
     <section class="panel yard" aria-label="Rig yard">
       <div class="yard-head">
         <h2>Rig yard</h2>
+        <button class="autotog" id="autotog" type="button" hidden aria-pressed="true">Auto-buy on</button>
         <div class="qty" role="group" aria-label="Buy amount">
           <button data-q="1" aria-pressed="true">×1</button>
           <button data-q="10" aria-pressed="false">×10</button>
@@ -495,7 +499,7 @@ html.sideways .toast { position: absolute; bottom: 10px; top: auto; max-width: 3
 
   // ---------- State ----------
   const KEY = "deep-bore-v1";
-  const fresh = () => ({ ore: NEG, run: NEG, life: NEG, samples: NEG, rigs: [], bit: 0, clicks: 0, caps: 0, best: 0, frenzyUntil: 0, ups: {}, geodes: 0, last: Date.now() });
+  const fresh = () => ({ ore: NEG, run: NEG, life: NEG, samples: NEG, rigs: [], bit: 0, clicks: 0, caps: 0, best: 0, frenzyUntil: 0, ups: {}, autos: {}, autoOn: true, geodes: 0, last: Date.now() });
   let S = fresh();
   const pack = s => JSON.stringify(s, (k, v) => v === NEG ? "NEG" : v);
   const unpack = str => JSON.parse(str, (k, v) => v === "NEG" ? NEG : v);
@@ -544,7 +548,7 @@ html.sideways .toast { position: absolute; bottom: 10px; top: auto; max-width: 3
   const GEODE_UPS = [[1, "Geode sense", "Geodes show up twice as often", 3], [3, "Long veins", "Rich veins last 40 seconds", 6], [7, "Cache maps", "Ore caches are 3× bigger", 10], [15, "Crystal ear", "Geodes show up twice as often again", 16]];
   const suffix = (k, len) => k >= len ? " " + ROMAN(Math.floor(k / len) + 1) : "";
   function availableUps() {
-    const out = [], has = id => S.ups[id];
+    const out = [], has = id => S.ups[id] || S.autos[id];
     HOLD.forEach(([need, name, rate], k) => { const id = "h" + k; if (!has(id) && S.clicks >= need) out.push({ id, name, eff: `Hold to drill at ${rate} strikes a second`, cost: 1.3 + k * 1.9 }); });
     for (let k = 0; S.clicks >= clickThr(k); k++) {
       const id = "c" + k; if (has(id)) continue;
@@ -563,6 +567,13 @@ html.sideways .toast { position: absolute; bottom: 10px; top: auto; max-width: 3
       out.push({ id, name: `Survey: ${stratum(j).name}`, eff: "All output ×1.5", cost: Math.max(1, runLogForDepth(stratum(j).start) - 1) });
     }
     GEODE_UPS.forEach(([need, name, eff, cost], k) => { const id = "g" + k; if (!has(id) && S.geodes >= need) out.push({ id, name, eff, cost }); });
+    // Auto-buyers: very expensive, and they stay when you cap the bore.
+    for (let i = 0; i < S.rigs.length; i++) {
+      const id = "a" + i; if (has(id) || (S.rigs[i] || 0) < 25) continue;
+      out.push({ id, name: `Auto-hire: ${rigName(i)}`, eff: `Buys ${rigName(i)} for you. Kept forever`, cost: lcost(i) + 6, auto: true });
+    }
+    if (!has("ab") && S.bit >= 8) out.push({ id: "ab", name: "Auto-sharpener", eff: "Sharpens the bit for you. Kept forever", cost: 9, auto: true });
+    if (!has("aw") && U.count >= 25) out.push({ id: "aw", name: "Workshop foreman", eff: "Buys workshop upgrades for you. Kept forever", cost: 15, auto: true });
     return out.sort((a, b) => a.cost - b.cost);
   }
   let U;
@@ -674,7 +685,7 @@ html.sideways .toast { position: absolute; bottom: 10px; top: auto; max-width: 3
   let upsKey = "";
   const upsEl = $("ups");
   function updateUps() {
-    const list = availableUps(), shown = list.slice(0, 8);
+    const list = availableUps(), shown = list.filter(u => !u.auto).slice(0, 8).concat(list.filter(u => u.auto));
     const key = shown.map(u => u.id).join(",") + "|" + list.length;
     if (key !== upsKey) {
       upsKey = key;
@@ -689,7 +700,7 @@ html.sideways .toast { position: absolute; bottom: 10px; top: auto; max-width: 3
   upsEl.addEventListener("click", ev => {
     const b = ev.target.closest("[data-up]"); if (!b) return;
     const u = availableUps().find(x => x.id === b.dataset.up); if (!u || S.ore < u.cost - 1e-12) return;
-    S.ore = sub(S.ore, u.cost); S.ups[u.id] = 1; rebuildUps(); recompute(); upsKey = ""; updateUps(); updateShop();
+    S.ore = sub(S.ore, u.cost); if (u.auto) S.autos[u.id] = 1; else S.ups[u.id] = 1; rebuildUps(); recompute(); upsKey = ""; updateUps(); buildShop(); updateShop(); updateAutoBtn();
     toast(`Installed ${u.name}: ${u.eff.charAt(0).toLowerCase() + u.eff.slice(1)}.`);
   });
 
@@ -698,9 +709,9 @@ html.sideways .toast { position: absolute; bottom: 10px; top: auto; max-width: 3
   const visibleTiers = () => { let n = 1; for (let i = 0; i < S.rigs.length; i++) if (S.rigs[i] > 0) n = i + 2; return n; };
   function buildShop() {
     const tiers = visibleTiers(); shopTiers = tiers;
-    let h = `<button class="item bitup" id="buy-bit"><span class="nm">Sharpen the bit · level <span id="bit-lvl"></span></span><span class="owned"></span><span class="ds">Each level makes every strike dig 1.9× more.</span><span class="cost" id="bit-cost"></span></button>`;
+    let h = `<button class="item bitup" id="buy-bit"><span class="nm">Sharpen the bit · level <span id="bit-lvl"></span>${S.autos.ab ? '<span class="autotag">AUTO</span>' : ""}</span><span class="owned"></span><span class="ds">Each level makes every strike dig 1.9× more.</span><span class="cost" id="bit-cost"></span></button>`;
     for (let i = 0; i < tiers; i++) {
-      h += `<button class="item" data-rig="${i}"><span class="nm">${rigName(i)}</span><span class="owned" id="own-${i}">0</span><span class="ds" id="ds-${i}"></span><span class="cost" id="cost-${i}"></span></button>`;
+      h += `<button class="item" data-rig="${i}"><span class="nm">${rigName(i)}${S.autos["a" + i] ? '<span class="autotag">AUTO</span>' : ""}</span><span class="owned" id="own-${i}">0</span><span class="ds" id="ds-${i}"></span><span class="cost" id="cost-${i}"></span></button>`;
     }
     h += `<div class="item locked" aria-disabled="true"><span class="nm">? ? ? ? ?</span><span class="owned"></span><span class="ds">Buy a ${rigName(tiers - 1)} to see what's next.</span><span class="cost"></span></div>`;
     el.shop.innerHTML = h;
@@ -726,6 +737,32 @@ html.sideways .toast { position: absolute; bottom: 10px; top: auto; max-width: 3
     recompute();
     if (visibleTiers() !== shopTiers) buildShop();
     updateShop();
+  }
+  // Auto-buyers run a few times a second while switched on.
+  const autoBtn = $("autotog");
+  function updateAutoBtn() {
+    const any = Object.keys(S.autos).length > 0;
+    autoBtn.hidden = !any;
+    autoBtn.setAttribute("aria-pressed", String(!!S.autoOn));
+    autoBtn.textContent = S.autoOn ? "Auto-buy on" : "Auto-buy off";
+  }
+  autoBtn.addEventListener("click", () => { S.autoOn = !S.autoOn; updateAutoBtn(); });
+  function runAutos() {
+    if (!S.autoOn || S.ore === NEG) return;
+    let changed = false;
+    for (let i = S.rigs.length - 1; i >= 0; i--) {
+      if (!S.autos["a" + i]) continue;
+      const n = S.rigs[i] || 0, k = maxAfford(i, n);
+      if (k > 0) { S.ore = sub(S.ore, costFor(i, n, k)); S.rigs[i] = n + k; changed = true; }
+    }
+    if (S.autos.ab) { let t = 0; while (t++ < 50 && S.ore >= bitCost()) { S.ore = sub(S.ore, bitCost()); S.bit++; changed = true; } }
+    if (S.autos.aw) {
+      for (let t = 0; t < 5; t++) {
+        const u = availableUps().find(x => !x.auto); if (!u || S.ore < u.cost - 1e-12) break;
+        S.ore = sub(S.ore, u.cost); S.ups[u.id] = 1; rebuildUps(); upsKey = ""; changed = true;
+      }
+    }
+    if (changed) { recompute(); if (visibleTiers() !== shopTiers) buildShop(); }
   }
   function updateShop() {
     const bc = bitCost();
@@ -765,7 +802,7 @@ html.sideways .toast { position: absolute; bottom: 10px; top: auto; max-width: 3
       el.pBtn.disabled = false; el.pBtn.textContent = `Cap for ${fmt(g)} samples`;
     }
     const now = S.samples === NEG ? "×1.00" : "×" + fmt(sampleMult());
-    el.pText.textContent = `Seal this hole and send the cores to the lab. Each core sample adds 2% to all output, forever. Current lab bonus ${now}. You lose ore, rigs, upgrades and depth.`;
+    el.pText.textContent = `Seal this hole and send the cores to the lab. Each core sample adds 2% to all output, forever. Current lab bonus ${now}. You lose ore, rigs, upgrades and depth. Auto-buyers stay.`;
   }
 
   // Bore log
@@ -921,7 +958,7 @@ html.sideways .toast { position: absolute; bottom: 10px; top: auto; max-width: 3
     if (slowAcc > 0.2) {
       slowAcc = 0;
       if (visibleTiers() !== shopTiers) buildShop();
-      updateShop(); updateUps(); updatePrestige(); buildLog(false);
+      runAutos(); updateShop(); updateUps(); updateAutoBtn(); updatePrestige(); buildLog(false);
       if (!geodeEl && Date.now() > nextGeode) { spawnGeode(); nextGeode = Date.now() + (60000 + Math.random() * 120000) / U.geodeFreq; }
     }
     if (saveAcc > 10) { saveAcc = 0; cloudTick++; save(cloudTick % 3 === 0); }
