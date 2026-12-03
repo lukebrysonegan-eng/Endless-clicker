@@ -44,6 +44,7 @@
   --accent: #f0803f; --accent-ink: #1a0d05; --good: #6cc48f; color-scheme: dark;
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html, body { min-height: 100%; }
 body {
   touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; cursor: pointer;
@@ -156,6 +157,26 @@ header.top {
 .swatch { display: inline-block; width: 12px; height: 12px; margin-right: 8px; vertical-align: -1px; border: 1px solid var(--grid); }
 .log tr.next td { color: var(--muted); font-style: italic; }
 .log-wrap { max-height: 300px; overflow: auto; }
+.board { padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+.board-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.board h2 { font-family: var(--font-display); font-size: 1.25rem; font-weight: 600; margin: 0; text-transform: uppercase; letter-spacing: 0.04em; }
+.board-join { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.board-join input {
+  font: inherit; font-size: 0.95rem; padding: 7px 10px; border: 1.5px solid var(--ink); background: var(--panel); color: var(--ink);
+  min-width: 0; flex: 1 1 160px; max-width: 260px; -webkit-user-select: text; user-select: text;
+}
+.board-join input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.board-note { color: var(--muted); font-size: 0.85rem; margin: 0; }
+.board-wrap { max-height: 420px; overflow: auto; }
+.board table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+.board td, .board th { text-align: left; padding: 6px 6px; border-bottom: 1px solid var(--grid); }
+.board th { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.12em; color: var(--muted); font-weight: 600; }
+.board td.rank { font-family: var(--font-mono); width: 3.2em; color: var(--muted); }
+.board td.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
+.board th.num { text-align: right; }
+.board td.who { min-width: 0; overflow-wrap: anywhere; }
+.board tr.me td { background: color-mix(in srgb, var(--accent) 12%, transparent); font-weight: 600; }
+.board tr.top td.rank { color: var(--accent); font-weight: 600; }
 
 /* Rig yard */
 .yard { display: flex; flex-direction: column; min-width: 0; }
@@ -362,6 +383,21 @@ html.sideways .toast { position: absolute; bottom: 10px; top: auto; max-width: 3
         <button class="btn primary" id="p-btn" disabled>Cap for 0 samples</button>
       </div>
 
+      <div class="panel board" id="board" hidden>
+        <div class="board-head"><h2>Leaderboard</h2><span class="label">Top 100 · most ore ever mined</span></div>
+        <form class="board-join" id="board-join" hidden>
+          <input id="board-name" type="text" maxlength="16" placeholder="Pick a nickname" autocomplete="off" aria-label="Nickname">
+          <button class="btn primary" type="submit">Join</button>
+        </form>
+        <p class="board-note" id="board-note">Loading the leaderboard…</p>
+        <div class="board-wrap">
+          <table>
+            <thead><tr><th>#</th><th>Player</th><th class="num">Ore mined</th><th class="num">Deepest</th></tr></thead>
+            <tbody id="board-body"></tbody>
+          </table>
+        </div>
+      </div>
+
       <div class="panel log">
         <h2>Bore log</h2>
         <div class="log-wrap">
@@ -557,6 +593,7 @@ html.sideways .toast { position: absolute; bottom: 10px; top: auto; max-width: 3
       if (!db || !user) return;
       const uid = await user.id();
       if (!uid) return;
+      startBoard(db, uid);
       const ref = db.doc("data/users/" + uid + "/save");
       const snap = await ref.get();
       cloudDoc = ref;
@@ -568,6 +605,64 @@ html.sideways .toast { position: absolute; bottom: 10px; top: auto; max-width: 3
       cloudWrite();
     } catch (e) { cloudDoc = null; }
   }
+  // ---------- Leaderboard: everyone reads the top 100, each player writes only their own entry ----------
+  let boardRef = null, boardBusy = false, boardSent = null, boardUid = null, boardCanWrite = true;
+  const cleanName = n => String(n || "").replace(/[^\p{L}\p{N} _.\-]/gu, "").replace(/\s+/g, " ").trim().slice(0, 16);
+  function startBoard(db, uid) {
+    boardUid = uid;
+    boardRef = db.doc("scores/" + uid);
+    $("board").hidden = false;
+    showJoin();
+    const timer = setTimeout(() => { $("board-note").textContent = "The leaderboard is taking a while to load. It will appear when it connects."; }, 10000);
+    db.collection("scores").orderBy("score", "desc").limit(100).onSnapshot(snap => {
+      clearTimeout(timer); renderBoard(snap.docs);
+    }, () => {
+      clearTimeout(timer); $("board-note").textContent = "The leaderboard couldn't load right now. Your game is still saved.";
+    });
+    $("board-join").addEventListener("submit", ev => {
+      ev.preventDefault();
+      const name = cleanName($("board-name").value);
+      if (!name) { $("board-note").textContent = "Type a nickname first. Letters, numbers and spaces work."; return; }
+      S.nick = name; boardSent = null; showJoin(); postScore(true); save();
+    });
+  }
+  function showJoin() {
+    $("board-join").hidden = !!S.nick || !boardCanWrite;
+  }
+  async function postScore(force) {
+    if (!boardRef || !S.nick || !boardCanWrite || boardBusy || S.life === NEG) return;
+    const entry = { name: S.nick, score: S.life, depth: S.best || 0 };
+    if (!force && boardSent && boardSent.score === entry.score && boardSent.name === entry.name) return;
+    boardBusy = true;
+    try { await boardRef.set({ ...entry, updated: Date.now() }); boardSent = entry; }
+    catch (e) {
+      if (e && (e.code === "invalid_argument" || e.code === "not_granted")) {
+        boardCanWrite = false; showJoin();
+        $("board-note").textContent = "You can see the leaderboard, but this link doesn't let you join it. Ask the owner for access that lets you use the game.";
+      }
+    }
+    boardBusy = false;
+  }
+  function renderBoard(docs) {
+    const body = $("board-body"); body.textContent = "";
+    let mine = -1;
+    docs.forEach((d, i) => {
+      const v = d.data() || {}; if (typeof v.score !== "number") return;
+      const tr = document.createElement("tr");
+      if (d.id === boardUid) { tr.className = "me"; mine = i; }
+      if (i < 3) tr.classList.add("top");
+      const cells = [["rank", String(i + 1)], ["who", cleanName(v.name) || "Driller"], ["num", fmt(v.score)], ["num", fmtDepth(Number(v.depth) || 0)]];
+      for (const [cls, text] of cells) { const td = document.createElement("td"); td.className = cls; td.textContent = text; tr.appendChild(td); }
+      body.appendChild(tr);
+    });
+    if (!boardCanWrite) return;
+    const note = $("board-note");
+    if (!docs.length) note.textContent = S.nick ? "Saving your score…" : "Nobody's on the board yet. Pick a nickname to be first.";
+    else if (!S.nick) note.textContent = "Pick a nickname to put your score on the board. Don't use your real name.";
+    else if (mine >= 0) note.textContent = `You're #${mine + 1}, playing as ${S.nick}. Your score updates every minute.`;
+    else note.textContent = `Playing as ${S.nick}. You're not in the top 100 yet. Keep drilling.`;
+  }
+
   function load() { try { const r = localStorage.getItem(KEY); return r ? Object.assign(fresh(), unpack(r)) : null; } catch (e) { return null; } }
 
   // ---------- One-time upgrades (generated forever) ----------
@@ -693,7 +788,7 @@ html.sideways .toast { position: absolute; bottom: 10px; top: auto; max-width: 3
   let holding = false, holdAcc = 0, holdPos = null;
   document.addEventListener("pointerdown", ev => {
     if (ev.button !== 0) return;
-    if (ev.target.closest("button:not(#bit), a, input, select, textarea, .yard, .toast, footer")) return;
+    if (ev.target.closest("button:not(#bit), a, input, select, textarea, .yard, .toast, footer, .board")) return;
     holding = true; holdAcc = 0; holdPos = { clientX: ev.clientX, clientY: ev.clientY };
     strike(ev);
   });
@@ -1031,7 +1126,7 @@ html.sideways .toast { position: absolute; bottom: 10px; top: auto; max-width: 3
       runAutos(); updateShop(); updateUps(); updateAutoBtn(); updatePrestige(); buildLog(false);
       if (!geodeEl && Date.now() > nextGeode) { spawnGeode(); nextGeode = Date.now() + (60000 + Math.random() * 120000) / U.geodeFreq; }
     }
-    if (saveAcc > 10) { saveAcc = 0; cloudTick++; save(cloudTick % 3 === 0); }
+    if (saveAcc > 10) { saveAcc = 0; cloudTick++; save(cloudTick % 3 === 0); if (cloudTick % 6 === 0) postScore(false); }
     requestAnimationFrame(frame);
   }
 
