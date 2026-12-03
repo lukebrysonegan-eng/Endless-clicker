@@ -426,7 +426,9 @@ html.sideways .toast { position: absolute; bottom: 10px; top: auto; max-width: 3
     const ms = m < 10 ? m.toFixed(2) : m < 100 ? m.toFixed(1) : m.toFixed(0);
     if (s < SHORT.length) return ms + " " + SHORT[s];
     const j = s - SHORT.length;
-    if (j < 676) return ms + " " + ABC[Math.floor(j / 26)] + ABC[j % 26];
+    let k = j, len = 2, block = 676;
+    while (len <= 4 && k >= block) { k -= block; len++; block *= 26; }
+    if (len <= 4) { let w = ""; for (let d = 0; d < len; d++) { w = ABC[k % 26] + w; k = Math.floor(k / 26); } return ms + " " + w; }
     if (l < 1e9) { const e = Math.floor(l); return Math.pow(10, l - e).toFixed(2) + "e" + e.toLocaleString("en-US"); }
     return "10^" + fmt(Math.log10(l));
   }
@@ -759,13 +761,14 @@ html.sideways .toast { position: absolute; bottom: 10px; top: auto; max-width: 3
     updateShop();
   }
   // Auto-buy: one expensive purchase at the top of the page, then an on/off switch. Kept when you cap the bore.
-  const AUTO_COST = 100; // 1 googol ore (a 1 followed by 100 zeros)
+  // 1 abcd ore: the letter name "abcd" is group 22 + 676 + 17576 + 731 = 19005, so 10^(3 * 19005).
+  const AUTO_COST = 3 * (SHORT.length + 676 + 17576 + (0 * 17576 + 1 * 676 + 2 * 26 + 3));
   const autoBtn = $("autobuy");
   function updateAutoBtn() {
     if (!S.autos.all) {
       autoBtn.disabled = S.ore < AUTO_COST;
       autoBtn.setAttribute("aria-pressed", "false");
-      autoBtn.innerHTML = `Unlock auto-buy<small>1 googol ore · kept forever</small>`;
+      autoBtn.innerHTML = `Unlock auto-buy<small>1 abcd ore · kept forever</small>`;
     } else {
       autoBtn.disabled = false;
       autoBtn.setAttribute("aria-pressed", String(!!S.autoOn));
