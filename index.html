@@ -286,7 +286,9 @@ html.sideways .toast { position: absolute; bottom: 10px; top: auto; max-width: 3
       <p>Drill down. The rock never runs out.</p>
     </div>
     <div class="topbtns">
-      <button class="autobuy" id="autobuy" type="button" aria-pressed="false">Auto-buy</button>
+      <button class="autobuy" id="auto-all" data-auto="all" type="button" aria-pressed="false">Auto rigs</button>
+      <button class="autobuy" id="auto-bit" data-auto="bit" type="button" aria-pressed="false">Auto bit</button>
+      <button class="autobuy" id="auto-shop" data-auto="shop" type="button" aria-pressed="false">Auto workshop</button>
       <button class="turn" id="turn" type="button">Play sideways</button>
     </div>
     <div class="totals">
@@ -364,7 +366,7 @@ html.sideways .toast { position: absolute; bottom: 10px; top: auto; max-width: 3
         </div>
       </div>
       <div class="workshop">
-        <div class="workshop-head"><h3>Workshop</h3><span class="label" id="ups-count">One-time upgrades</span></div>
+        <div class="workshop-head"><h3>Workshop<span class="autotag" id="shop-auto" hidden>AUTO</span></h3><span class="label" id="ups-count">One-time upgrades</span></div>
         <div class="ups" id="ups"></div>
       </div>
       <div id="shop"></div>
@@ -713,9 +715,9 @@ html.sideways .toast { position: absolute; bottom: 10px; top: auto; max-width: 3
   const visibleTiers = () => { let n = 1; for (let i = 0; i < S.rigs.length; i++) if (S.rigs[i] > 0) n = i + 2; return n; };
   function buildShop() {
     const tiers = visibleTiers(); shopTiers = tiers;
-    let h = `<button class="item bitup" id="buy-bit"><span class="nm">Sharpen the bit · level <span id="bit-lvl"></span></span><span class="owned"></span><span class="ds">Each level makes every strike dig 1.9× more.</span><span class="cost" id="bit-cost"></span></button>`;
+    let h = `<button class="item bitup" id="buy-bit"><span class="nm">Sharpen the bit · level <span id="bit-lvl"></span>${S.autos.bit && S.autoBit ? '<span class="autotag">AUTO</span>' : ""}</span><span class="owned"></span><span class="ds">Each level makes every strike dig 1.9× more.</span><span class="cost" id="bit-cost"></span></button>`;
     for (let i = 0; i < tiers; i++) {
-      h += `<button class="item" data-rig="${i}"><span class="nm">${rigName(i)}${S.autos.all && i === bestRig() ? '<span class="autotag">AUTO</span>' : ""}</span><span class="owned" id="own-${i}">0</span><span class="ds" id="ds-${i}"></span><span class="cost" id="cost-${i}"></span></button>`;
+      h += `<button class="item" data-rig="${i}"><span class="nm">${rigName(i)}${S.autos.all && S.autoOn && i === bestRig() ? '<span class="autotag">AUTO</span>' : ""}</span><span class="owned" id="own-${i}">0</span><span class="ds" id="ds-${i}"></span><span class="cost" id="cost-${i}"></span></button>`;
     }
     h += `<div class="item locked" aria-disabled="true"><span class="nm">? ? ? ? ?</span><span class="owned"></span><span class="ds">Buy a ${rigName(tiers - 1)} to see what's next.</span><span class="cost"></span></div>`;
     el.shop.innerHTML = h;
@@ -742,40 +744,61 @@ html.sideways .toast { position: absolute; bottom: 10px; top: auto; max-width: 3
     if (visibleTiers() !== shopTiers) buildShop();
     updateShop();
   }
-  // Auto-buy: one expensive purchase at the top of the page, then an on/off switch. Kept when you cap the bore.
-  // 1 abcd ore: the letter name "abcd" is group 22 + 676 + 17576 + 731 = 19005, so 10^(3 * 19005).
-  const AUTO_COST = 3 * (SHORT.length + 676 + 17576 + (0 * 17576 + 1 * 676 + 2 * 26 + 3));
-  const autoBtn = $("autobuy");
+  // Auto-buys: each is one expensive purchase at the top of the page, then an on/off switch. Kept when you cap the bore.
+  // Prices use the game's letter names: a 4-letter name like "abcd" is group 22 + 676 + 17576 + (its position in aaaa..zzzz).
+  const letterCost = w => 3 * (SHORT.length + 676 + 17576 + [...w].reduce((n, c) => n * 26 + ABC.indexOf(c), 0));
+  const AUTOS = {
+    all:  { name: "Auto rigs",     word: "abcd", flag: "autoOn",   what: "It keeps buying your best rig 10 at a time and moves up to better rigs as soon as it can." },
+    bit:  { name: "Auto bit",      word: "abcb", flag: "autoBit",  what: "It keeps sharpening the bit whenever you can afford it." },
+    shop: { name: "Auto workshop", word: "abcc", flag: "autoShop", what: "It keeps installing the cheapest workshop upgrade you can afford." },
+  };
+  for (const k in AUTOS) AUTOS[k].cost = letterCost(AUTOS[k].word);
   function updateAutoBtn() {
-    if (!S.autos.all) {
-      autoBtn.disabled = S.ore < AUTO_COST;
-      autoBtn.setAttribute("aria-pressed", "false");
-      autoBtn.innerHTML = `Unlock auto-buy<small>1 abcd ore · kept forever</small>`;
-    } else {
-      autoBtn.disabled = false;
-      autoBtn.setAttribute("aria-pressed", String(!!S.autoOn));
-      autoBtn.innerHTML = S.autoOn ? `Auto-buy on<small>Tap to pause</small>` : `Auto-buy off<small>Tap to start</small>`;
+    for (const k in AUTOS) {
+      const a = AUTOS[k], btn = $("auto-" + k);
+      if (!S.autos[k]) {
+        btn.disabled = S.ore < a.cost;
+        btn.setAttribute("aria-pressed", "false");
+        btn.innerHTML = `Unlock ${a.name.toLowerCase()}<small>1 ${a.word} ore · kept forever</small>`;
+      } else {
+        btn.disabled = false;
+        btn.setAttribute("aria-pressed", String(!!S[a.flag]));
+        btn.innerHTML = S[a.flag] ? `${a.name} on<small>Tap to pause</small>` : `${a.name} off<small>Tap to start</small>`;
+      }
     }
   }
-  autoBtn.addEventListener("click", () => {
-    if (!S.autos.all) {
-      if (S.ore < AUTO_COST) return;
-      S.ore = sub(S.ore, AUTO_COST); S.autos.all = 1; S.autoOn = true;
-      toast("Auto-buy unlocked. It keeps buying your best rig 10 at a time and moves up to better rigs as soon as it can. It stays when you cap the bore.", 5000);
+  document.querySelectorAll("[data-auto]").forEach(btn => btn.addEventListener("click", () => {
+    const k = btn.dataset.auto, a = AUTOS[k];
+    if (!S.autos[k]) {
+      if (S.ore < a.cost) return;
+      S.ore = sub(S.ore, a.cost); S.autos[k] = 1; S[a.flag] = true;
+      toast(`${a.name} unlocked. ${a.what} It stays when you cap the bore.`, 5000);
       recompute(); buildShop(); updateShop();
     } else {
-      S.autoOn = !S.autoOn;
+      S[a.flag] = !S[a.flag];
+      buildShop(); updateShop();
     }
     updateAutoBtn();
-  });
+  }));
   // The best rig you own: the highest one on the list that you have at least one of.
   function bestRig() { for (let i = S.rigs.length - 1; i >= 0; i--) if (S.rigs[i] > 0) return i; return 0; }
   function runAutos() {
-    if (!S.autos.all || !S.autoOn || S.ore === NEG) return;
+    if (S.ore === NEG) return;
     const before = bestRig();
     let changed = false;
+    if (S.autos.bit && S.autoBit) {
+      let b = 0; while (b++ < 50 && S.ore >= bitCost()) { S.ore = sub(S.ore, bitCost()); S.bit++; changed = true; }
+    }
+    if (S.autos.shop && S.autoShop) {
+      for (let w = 0; w < 5; w++) {
+        const u = availableUps()[0]; if (!u || S.ore < u.cost - 1e-12) break;
+        S.ore = sub(S.ore, u.cost); S.ups[u.id] = 1; rebuildUps(); upsKey = ""; changed = true;
+      }
+    }
+    if (S.autos.all && S.autoOn)
     // Only ever buy the best rig, 10 at a time. When 10 of the next new rig are affordable, move up to that one.
     for (let r = 0; r < 25; r++) {
+      if (S.ore === NEG) break;
       const next = S.rigs.length;
       let pick = -1;
       if (S.rigs.length > 0 && S.ore >= costFor(next, 0, 10) - 1e-12) pick = next;
@@ -793,6 +816,7 @@ html.sideways .toast { position: absolute; bottom: 10px; top: auto; max-width: 3
     }
   }
   function updateShop() {
+    $("shop-auto").hidden = !(S.autos.shop && S.autoShop);
     const bc = bitCost();
     $("bit-lvl").textContent = S.bit; $("bit-cost").textContent = fmt(bc) + " ore";
     $("buy-bit").disabled = S.ore < bc;
@@ -996,7 +1020,10 @@ html.sideways .toast { position: absolute; bottom: 10px; top: auto; max-width: 3
   function adopt(state, live) {
     S = state;
     if (!S.autos) S.autos = {};
-    if (Object.keys(S.autos).length && !S.autos.all) S.autos = { all: 1 };
+    if (Object.keys(S.autos).some(k => /^(a\d+|ab|aw)$/.test(k))) {
+      const keep = {}; for (const k of ["all", "bit", "shop"]) if (S.autos[k]) keep[k] = 1;
+      keep.all = 1; S.autos = keep;
+    }
     if (!S.ups) S.ups = {};
     rebuildUps(); recompute();
     // Offline progress, up to 8 hours
