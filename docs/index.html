@@ -168,6 +168,27 @@ header.top {
 .board-join input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .board-note { color: var(--muted); font-size: 0.85rem; margin: 0; }
 .board-wrap { max-height: 420px; overflow: auto; }
+.acct-wrap {
+  position: fixed; inset: 0; z-index: 30; display: grid; place-items: center;
+  background: color-mix(in srgb, var(--ink) 45%, transparent);
+  padding: max(16px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) max(16px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+}
+html.sideways .acct-wrap { position: absolute; }
+.acct-box { width: min(100%, 380px); max-height: 100%; overflow: auto; padding: 18px; display: flex; flex-direction: column; gap: 12px; cursor: default; }
+.acct-box h2 { font-family: var(--font-display); font-size: 1.4rem; font-weight: 600; margin: 0; text-transform: uppercase; letter-spacing: 0.04em; }
+.acct-tabs { display: flex; border: 1.5px solid var(--ink); }
+.acct-tabs button { flex: 1; border: 0; background: transparent; padding: 7px 8px; cursor: pointer; font-family: var(--font-display); font-weight: 600; font-size: 1rem; text-transform: uppercase; letter-spacing: 0.03em; }
+.acct-tabs button + button { border-left: 1.5px solid var(--ink); }
+.acct-tabs button[aria-pressed="true"] { background: var(--ink); color: var(--panel); }
+.acct-form { display: flex; flex-direction: column; gap: 10px; }
+.acct-form label { display: flex; flex-direction: column; gap: 4px; font-size: 0.85rem; font-weight: 600; }
+.acct-form input {
+  font: inherit; font-weight: 400; font-size: 1rem; padding: 8px 10px; border: 1.5px solid var(--ink); background: var(--panel); color: var(--ink);
+  -webkit-user-select: text; user-select: text;
+}
+.acct-form input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.acct-msg { margin: 0; font-size: 0.85rem; color: var(--accent); min-height: 1.2em; }
+.acct-row { display: flex; gap: 8px; flex-wrap: wrap; }
 .board table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
 .board td, .board th { text-align: left; padding: 6px 6px; border-bottom: 1px solid var(--grid); }
 .board th { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.12em; color: var(--muted); font-weight: 600; }
@@ -328,6 +349,7 @@ html.sideways .toast { position: absolute; bottom: 10px; top: auto; max-width: 3
       <button class="autobuy" id="auto-all" data-auto="all" type="button" aria-pressed="false">Auto rigs</button>
       <button class="autobuy" id="auto-bit" data-auto="bit" type="button" aria-pressed="false">Auto bit</button>
       <button class="autobuy" id="auto-shop" data-auto="shop" type="button" aria-pressed="false">Auto workshop</button>
+      <button class="autobuy acct-btn" id="acct-btn" type="button" hidden>Sign in</button>
       <button class="turn" id="turn" type="button">Play sideways</button>
     </div>
     <div class="totals">
@@ -433,6 +455,29 @@ html.sideways .toast { position: absolute; bottom: 10px; top: auto; max-width: 3
   </footer>
 </div>
 <div class="toast" id="toast" hidden></div>
+<div class="acct-wrap" id="acct" hidden>
+  <div class="panel acct-box" role="dialog" aria-modal="true" aria-labelledby="acct-title">
+    <h2 id="acct-title">Your account</h2>
+    <div id="acct-out" class="acct-form">
+      <div class="acct-tabs" role="group" aria-label="Account">
+        <button type="button" data-tab="new" aria-pressed="true">Create account</button>
+        <button type="button" data-tab="in" aria-pressed="false">Sign in</button>
+      </div>
+      <form class="acct-form" id="acct-form">
+        <label>Username<input id="acct-user" type="text" maxlength="16" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="3–16 letters, numbers or _"></label>
+        <label>Password<input id="acct-pass" type="password" minlength="6" autocomplete="new-password" placeholder="At least 6 characters"></label>
+        <p class="acct-msg" id="acct-msg" role="status"></p>
+        <button class="btn primary" type="submit" id="acct-go">Create account</button>
+      </form>
+      <p class="board-note">You don't need an account to play. An account keeps your game on every device you sign in on and puts you on the leaderboard. Don't use your real name, and write your password down: it can't be reset.</p>
+    </div>
+    <div id="acct-in" class="acct-form" hidden>
+      <p class="board-note">Signed in as <b id="acct-name"></b>. Your game saves to your account. Sign in with the same username and password on another device to keep playing there.</p>
+      <div class="acct-row"><button class="btn" type="button" id="acct-signout">Sign out</button></div>
+    </div>
+    <div class="acct-row"><button class="btn" type="button" id="acct-close">Close</button></div>
+  </div>
+</div>
 </div>
 
 <script>
@@ -606,7 +651,7 @@ html.sideways .toast { position: absolute; bottom: 10px; top: auto; max-width: 3
     } catch (e) { cloudDoc = null; }
   }
   // ---------- Leaderboard: everyone reads the top 100, each player writes only their own entry ----------
-  let boardRef = null, boardBusy = false, boardSent = null, boardUid = null, boardCanWrite = true;
+  let boardRef = null, boardBusy = false, boardSent = null, boardUid = null, boardCanWrite = true, boardOnline = false, account = null;
   const cleanName = n => String(n || "").replace(/[^\p{L}\p{N} _.\-]/gu, "").replace(/\s+/g, " ").trim().slice(0, 16);
   function startBoard(db, uid) {
     boardUid = uid;
@@ -627,7 +672,7 @@ html.sideways .toast { position: absolute; bottom: 10px; top: auto; max-width: 3
     });
   }
   function showJoin() {
-    $("board-join").hidden = !!S.nick || !boardCanWrite;
+    $("board-join").hidden = boardOnline || !!S.nick || !boardCanWrite;
   }
   async function postScore(force) {
     if (!boardRef || !S.nick || !boardCanWrite || boardBusy || S.life === NEG) return;
@@ -657,10 +702,126 @@ html.sideways .toast { position: absolute; bottom: 10px; top: auto; max-width: 3
     });
     if (!boardCanWrite) return;
     const note = $("board-note");
+    if (boardOnline && !account) {
+      note.textContent = docs.length ? "Tap Sign in at the top to make an account and get on the board." : "Nobody's on the board yet. Tap Sign in at the top to make an account and be first.";
+      return;
+    }
     if (!docs.length) note.textContent = S.nick ? "Saving your score…" : "Nobody's on the board yet. Pick a nickname to be first.";
     else if (!S.nick) note.textContent = "Pick a nickname to put your score on the board. Don't use your real name.";
     else if (mine >= 0) note.textContent = `You're #${mine + 1}, playing as ${S.nick}. Your score updates every minute.`;
     else note.textContent = `Playing as ${S.nick}. You're not in the top 100 yet. Keep drilling.`;
+  }
+
+  // ---------- Online accounts for the website and itch.io (Supabase). Empty until the project exists. ----------
+  const ONLINE = { url: "", key: "" };
+  const SUPABASE_JS = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js";
+  const USER_OK = /^[A-Za-z0-9_]{3,16}$/;
+  // Usernames become a made-up email address because Supabase signs people in by email; no email is ever sent.
+  const emailFor = u => u.toLowerCase() + "@players.deepbore.example.com";
+  let sb = null, acctTab = "new", boardTimer = null;
+  const loadScript = src => new Promise((ok, no) => { const t = document.createElement("script"); t.src = src; t.onload = ok; t.onerror = no; document.head.appendChild(t); });
+  async function startOnline() {
+    if (window.claude?.use || !ONLINE.url || !ONLINE.key) return;
+    try { if (!window.supabase) await loadScript(SUPABASE_JS); } catch (e) { return; }
+    sb = window.supabase.createClient(ONLINE.url, ONLINE.key, { auth: { persistSession: true, autoRefreshToken: true, storageKey: "deep-bore-auth" } });
+    wireAccount(); $("acct-btn").hidden = false; updateAcct();
+    boardOnline = true; $("board").hidden = false; showJoin(); refreshBoard();
+    boardTimer = setInterval(refreshBoard, 30000);
+    try { const { data } = await sb.auth.getSession(); if (data && data.session) await afterSignIn(data.session.user); } catch (e) {}
+  }
+  async function refreshBoard() {
+    if (!sb) return;
+    const { data, error } = await sb.from("leaderboard").select("user_id,username,score,depth").order("score", { ascending: false }).limit(100);
+    if (error) { $("board-note").textContent = "The leaderboard couldn't load right now. Your game is still saved."; return; }
+    renderBoard((data || []).map(r => ({ id: r.user_id, data: () => ({ name: r.username, score: r.score, depth: r.depth }) })));
+  }
+  function friendly(err) {
+    const m = String(err && err.message || err || "");
+    if (/already registered|already exists|duplicate/i.test(m)) return "That username is taken. Try another one.";
+    if (/invalid login|invalid credentials/i.test(m)) return "Wrong username or password.";
+    if (/password/i.test(m)) return "That password is too short. Use at least 6 characters.";
+    if (/fetch|network/i.test(m)) return "Couldn't reach the internet. Check your connection and try again.";
+    return "Something went wrong. Try again in a moment.";
+  }
+  async function afterSignIn(user, nameHint) {
+    let username = nameHint;
+    if (!username) {
+      const { data } = await sb.from("profiles").select("username").eq("id", user.id).maybeSingle();
+      username = (data && data.username) || String(user.email || "").split("@")[0];
+    }
+    account = { id: user.id, username };
+    const { data: row } = await sb.from("saves").select("data").eq("user_id", user.id).maybeSingle();
+    cloudDoc = { set: async d => {
+      const { error } = await sb.from("saves").upsert({ user_id: user.id, data: d.save, updated_at: new Date().toISOString() });
+      if (error) throw error;
+    } };
+    let loaded = false;
+    if (row && row.data) {
+      const remote = Object.assign(fresh(), unpack(String(row.data)) || {});
+      // Keep whichever game has mined more ore over its lifetime: this device's or the account's.
+      if (remote.life > S.life + 1e-9) { adopt(remote, true); loaded = true; }
+    }
+    S.nick = username;
+    boardUid = user.id; boardSent = null;
+    boardRef = { set: async e => {
+      const { error } = await sb.from("scores").upsert({ user_id: user.id, score: e.score, depth: e.depth, updated_at: new Date().toISOString() });
+      if (error) throw error;
+    } };
+    cloudWrite(); postScore(true).then(refreshBoard); updateAcct();
+    toast(loaded ? `Signed in as ${username}. Loaded your saved game.` : `Signed in as ${username}. Your game now saves to your account.`, 4000);
+  }
+  function updateAcct() {
+    const btn = $("acct-btn");
+    btn.innerHTML = account ? `${account.username}<small>Signed in</small>` : `Sign in<small>Play on any device</small>`;
+    $("acct-out").hidden = !!account; $("acct-in").hidden = !account;
+    if (account) $("acct-name").textContent = account.username;
+  }
+  function setTab(tab) {
+    acctTab = tab;
+    document.querySelectorAll(".acct-tabs button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.tab === tab)));
+    $("acct-go").textContent = tab === "new" ? "Create account" : "Sign in";
+    $("acct-pass").setAttribute("autocomplete", tab === "new" ? "new-password" : "current-password");
+    $("acct-msg").textContent = "";
+  }
+  // Account window buttons are wired only when online accounts are switched on.
+  function wireAccount() {
+    document.querySelectorAll(".acct-tabs button").forEach(b => b.addEventListener("click", () => setTab(b.dataset.tab)));
+    $("acct-btn").addEventListener("click", () => { updateAcct(); $("acct").hidden = false; if (!account) $("acct-user").focus(); });
+    $("acct-close").addEventListener("click", () => { $("acct").hidden = true; });
+    $("acct").addEventListener("click", ev => { if (ev.target === $("acct")) $("acct").hidden = true; });
+    document.addEventListener("keydown", ev => { if (ev.key === "Escape") $("acct").hidden = true; });
+    $("acct-form").addEventListener("submit", async ev => {
+      ev.preventDefault();
+      if (!sb) return;
+      const username = $("acct-user").value.trim(), password = $("acct-pass").value, msg = $("acct-msg"), go = $("acct-go");
+      if (!USER_OK.test(username)) { msg.textContent = "Usernames are 3–16 letters, numbers or _ with no spaces."; return; }
+      if (password.length < 6) { msg.textContent = "Use a password with at least 6 characters."; return; }
+      go.disabled = true; msg.textContent = acctTab === "new" ? "Making your account…" : "Signing in…";
+      try {
+        if (acctTab === "new") {
+          const { data, error } = await sb.auth.signUp({ email: emailFor(username), password });
+          if (error) throw error;
+          if (!data.session) throw new Error("confirm");
+          const { error: e2 } = await sb.from("profiles").insert({ id: data.user.id, username });
+          if (e2 && e2.code !== "23505") throw e2;
+          await afterSignIn(data.user, username);
+        } else {
+          const { data, error } = await sb.auth.signInWithPassword({ email: emailFor(username), password });
+          if (error) throw error;
+          await afterSignIn(data.user);
+        }
+        $("acct-pass").value = ""; msg.textContent = ""; $("acct").hidden = true;
+      } catch (e) {
+        msg.textContent = e && e.message === "confirm" ? "The account was made, but sign-in is switched off in the game's settings. Ask the person who set up the game to turn off email confirmation." : friendly(e);
+      }
+      go.disabled = false;
+    });
+    $("acct-signout").addEventListener("click", async () => {
+      try { await sb.auth.signOut(); } catch (e) {}
+      account = null; cloudDoc = null; boardRef = null; boardUid = null; S.nick = "";
+      saveWhere = "Saved in this browser"; updateAcct(); refreshBoard(); save(false);
+      $("acct").hidden = true; toast("Signed out. Your game is still saved on this device.");
+    });
   }
 
   function load() { try { const r = localStorage.getItem(KEY); return r ? Object.assign(fresh(), unpack(r)) : null; } catch (e) { return null; } }
@@ -788,7 +949,7 @@ html.sideways .toast { position: absolute; bottom: 10px; top: auto; max-width: 3
   let holding = false, holdAcc = 0, holdPos = null;
   document.addEventListener("pointerdown", ev => {
     if (ev.button !== 0) return;
-    if (ev.target.closest("button:not(#bit), a, input, select, textarea, .yard, .toast, footer, .board")) return;
+    if (ev.target.closest("button:not(#bit), a, input, select, textarea, .yard, .toast, footer, .board, .acct-wrap")) return;
     holding = true; holdAcc = 0; holdPos = { clientX: ev.clientX, clientY: ev.clientY };
     strike(ev);
   });
@@ -1155,7 +1316,7 @@ html.sideways .toast { position: absolute; bottom: 10px; top: auto; max-width: 3
     adopt(restored || fresh(), false);
     lastT = performance.now();
     requestAnimationFrame(frame);
-    connectCloud();
+    connectCloud().then(startOnline);
   }
 
   let wipeArmed = false;

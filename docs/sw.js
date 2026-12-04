@@ -1,5 +1,5 @@
 // Deep Bore offline support: keeps a copy of the game on the device so it runs without internet.
-const CACHE = "deep-bore-v8";
+const CACHE = "deep-bore-v9";
 const CORE = ["./", "index.html", "manifest.webmanifest", "icon-180.png", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", event => {
