@@ -175,7 +175,10 @@ html.sideways .acct-wrap { position: absolute; }
 .adm-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .adm-grid .btn { width: 100%; }
 .adm-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.adm-row input { font: inherit; font-size: 1rem; width: 90px; padding: 7px 8px; border: 1.5px solid var(--ink); background: var(--panel); color: var(--ink); -webkit-user-select: text; user-select: text; }
+.adm-sec { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--grid); padding-top: 10px; }
+.adm-sec h3 { font-family: var(--font-display); font-size: 1.05rem; font-weight: 600; margin: 0; text-transform: uppercase; letter-spacing: 0.03em; }
+.adm-box { width: min(100%, 420px); }
+.adm-row input { font: inherit; font-size: 16px; width: 84px; padding: 7px 8px; border: 1.5px solid var(--ink); background: var(--panel); color: var(--ink); -webkit-user-select: text; user-select: text; }
 .acct-remind { margin: 0; padding: 10px 12px; border-left: 4px solid var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .acct-msg { margin: 0; font-size: 0.85rem; color: var(--accent); min-height: 1.2em; }
 .acct-row { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -545,18 +548,32 @@ html.sideways .toast { position: absolute; bottom: 70px; top: auto; max-width: 3
   </div>
 </div>
 <div class="acct-wrap" id="adm" hidden>
-  <div class="panel acct-box" role="dialog" aria-modal="true" aria-labelledby="adm-title">
+  <div class="panel acct-box adm-box" role="dialog" aria-modal="true" aria-labelledby="adm-title">
     <h2 id="adm-title">Admin commands</h2>
-    <div class="adm-row"><span>Add 10^</span><input id="adm-pow" type="number" min="1" max="100000" value="100" inputmode="numeric"><span>ore</span><button class="btn primary" type="button" data-adm="ore">Add</button></div>
-    <div class="adm-grid">
-      <button class="btn" type="button" data-adm="x1000">Ore ×1000</button>
-      <button class="btn" type="button" data-adm="autos">Unlock all auto-buys</button>
-      <button class="btn" type="button" data-adm="shop">Buy whole workshop</button>
-      <button class="btn" type="button" data-adm="rigs">+100 of every rig</button>
-      <button class="btn" type="button" data-adm="bit">+25 bit levels</button>
-      <button class="btn" type="button" data-adm="samples">+1000 core samples</button>
-      <button class="btn" type="button" data-adm="geode">Spawn a geode</button>
-      <button class="btn" type="button" data-adm="vein">Rich vein 5 min</button>
+    <div class="adm-sec">
+      <h3>Ore</h3>
+      <div class="adm-row"><span>Add</span><input id="adm-ore-n" type="number" min="1" max="999" value="1" inputmode="decimal" aria-label="How much"><span>× 10^</span><input id="adm-ore-p" type="number" min="0" max="100000" value="100" inputmode="numeric" aria-label="Power of ten"><button class="btn primary" type="button" data-adm="ore">Add</button></div>
+      <div class="adm-row"><span>Multiply ore by</span><input id="adm-mul" type="number" min="2" value="1000" inputmode="decimal" aria-label="Multiply by"><button class="btn primary" type="button" data-adm="mul">Go</button></div>
+    </div>
+    <div class="adm-sec">
+      <h3>Rich vein boost</h3>
+      <div class="adm-row"><span>Output ×</span><input id="adm-boost" type="number" min="1" value="5" inputmode="decimal" aria-label="Boost amount"></div>
+      <div class="adm-row"><span>For</span><input id="adm-min" type="number" min="0" max="9999" value="5" inputmode="numeric" aria-label="Minutes"><span>min</span><input id="adm-secs" type="number" min="0" max="59" value="0" inputmode="numeric" aria-label="Seconds"><span>sec</span></div>
+      <div class="adm-row"><button class="btn primary" type="button" data-adm="vein">Start boost</button><button class="btn" type="button" data-adm="veinoff">Stop boost</button></div>
+    </div>
+    <div class="adm-sec">
+      <h3>Rigs, bit and samples</h3>
+      <div class="adm-row"><span>Add</span><input id="adm-rigs" type="number" min="1" max="100000" value="100" inputmode="numeric" aria-label="Rigs"><span>of every rig</span><button class="btn primary" type="button" data-adm="rigs">Add</button></div>
+      <div class="adm-row"><span>Add</span><input id="adm-bit" type="number" min="1" max="100000" value="25" inputmode="numeric" aria-label="Bit levels"><span>bit levels</span><button class="btn primary" type="button" data-adm="bit">Add</button></div>
+      <div class="adm-row"><span>Add</span><input id="adm-samples" type="number" min="1" value="1000" inputmode="decimal" aria-label="Core samples"><span>core samples</span><button class="btn primary" type="button" data-adm="samples">Add</button></div>
+    </div>
+    <div class="adm-sec">
+      <h3>Switches</h3>
+      <div class="adm-grid">
+        <button class="btn" type="button" data-adm="autos">Unlock all auto-buys</button>
+        <button class="btn" type="button" data-adm="shop">Buy whole workshop</button>
+        <button class="btn" type="button" data-adm="geode">Spawn a geode</button>
+      </div>
     </div>
     <p class="acct-msg" id="adm-msg" role="status"></p>
     <p class="board-note">Using admin commands takes this save off the leaderboard, so it stays fair for other players. Wipe save to compete again.</p>
@@ -967,7 +984,7 @@ html.sideways .toast { position: absolute; bottom: 70px; top: auto; max-width: 3
   function recompute() {
     const depth = depthOf(S.run);
     const idx = stratumIndexAt(depth);
-    const g = sampleMult() + idx * STRATA_BONUS + U.survey * Math.log10(1.5) + (frenzyOn() ? Math.log10(5) : 0);
+    const g = sampleMult() + idx * STRATA_BONUS + U.survey * Math.log10(1.5) + (frenzyOn() ? Math.log10(S.frenzyMul || 5) : 0);
     let ops = NEG;
     for (let i = 0; i < S.rigs.length; i++) {
       const n = S.rigs[i]; if (!n) continue;
@@ -1257,7 +1274,7 @@ html.sideways .toast { position: absolute; bottom: 70px; top: auto; max-width: 3
         floater("+" + fmt(v), r.left - fr.left + 29, r.top - fr.top);
         toast(`Geode cracked: an ore cache worth ${fmt(v)}.`);
       } else {
-        S.frenzyUntil = Date.now() + U.veinSec * 1000;
+        S.frenzyUntil = Date.now() + U.veinSec * 1000; S.frenzyMul = 5;
         toast(`Geode cracked: a rich vein. All output ×5 for ${U.veinSec} seconds.`);
       }
       S.geodes = (S.geodes || 0) + 1; b.remove(); geodeEl = null; recompute();
@@ -1352,7 +1369,8 @@ html.sideways .toast { position: absolute; bottom: 70px; top: auto; max-width: 3
     el.hint.textContent = `+${fmt(clickValue())} ore per strike · ${U.hold} a second when you hold`;
     if (frenzyOn()) {
       if (!frenzyEl) { frenzyEl = document.createElement("div"); frenzyEl.className = "frenzy"; el.floor.appendChild(frenzyEl); }
-      frenzyEl.textContent = `Rich vein ×5 · ${Math.ceil((S.frenzyUntil - Date.now()) / 1000)}s`;
+      const left = Math.ceil((S.frenzyUntil - Date.now()) / 1000);
+      frenzyEl.textContent = `Rich vein ×${fmtMul(S.frenzyMul || 5)} · ${left >= 60 ? Math.floor(left / 60) + "m " + String(left % 60).padStart(2, "0") + "s" : left + "s"}`;
     } else if (frenzyEl) { frenzyEl.remove(); frenzyEl = null; }
     if (d > S.best) S.best = d;
     el.stats.textContent = `Strikes ${S.clicks.toLocaleString("en-US")} · Bores capped ${S.caps} · Deepest ${fmtDepth(S.best)} · Lifetime ore ${fmt(S.life)} · ${saveWhere}`;
@@ -1393,7 +1411,7 @@ html.sideways .toast { position: absolute; bottom: 70px; top: auto; max-width: 3
     // Offline progress, up to 8 hours
     const away = Math.min(8 * 3600, Math.max(0, (Date.now() - (S.last || Date.now())) / 1000));
     if (away > 30 && cache.ops !== NEG) {
-      const v = cache.ops - (frenzyOn() ? Math.log10(5) : 0) + Math.log10(away);
+      const v = cache.ops - (frenzyOn() ? Math.log10(S.frenzyMul || 5) : 0) + Math.log10(away);
       gain(v); recompute();
       setTimeout(() => toast(`While you were away the rigs kept turning: +${fmt(v)} ore.`, 5000), 300);
     }
@@ -1453,23 +1471,39 @@ html.sideways .toast { position: absolute; bottom: 70px; top: auto; max-width: 3
   });
   $("adm-close").addEventListener("click", () => $("adm").hidden = true);
   $("adm").addEventListener("click", ev => { if (ev.target === $("adm")) $("adm").hidden = true; });
+  const num = (id, lo, hi, dflt) => { const v = Number($(id).value); return Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : dflt; };
+  const fmtMul = x => x < 1e6 ? (Math.round(x * 100) / 100).toLocaleString("en-US") : fmt(Math.log10(x));
   const ADMIN = {
     ore() {
-      const n = Math.max(1, Math.min(100000, Math.floor(Number($("adm-pow").value) || 0)));
-      gain(n); return `Added 10^${n} ore.`;
+      const n = num("adm-ore-n", 1, 999, 1), pw = Math.floor(num("adm-ore-p", 0, 100000, 100)), l = Math.log10(n) + pw;
+      gain(l); return `Added ${fmt(l)} ore.`;
     },
-    x1000() { if (S.ore === NEG) gain(3); else gain(S.ore + Math.log10(999)); return "Ore ×1000."; },
+    mul() {
+      const m = num("adm-mul", 2, 1e300, 1000);
+      if (S.ore === NEG) gain(Math.log10(m)); else gain(S.ore + Math.log10(m - 1));
+      return `Ore ×${fmtMul(m)}.`;
+    },
+    vein() {
+      const m = num("adm-boost", 1, 1e300, 5), secs = Math.floor(num("adm-min", 0, 9999, 5)) * 60 + Math.floor(num("adm-secs", 0, 59, 0));
+      if (secs <= 0) return "Set at least 1 second.";
+      S.frenzyMul = m; S.frenzyUntil = Date.now() + secs * 1000;
+      return `Boost on: all output ×${fmtMul(m)} for ${Math.floor(secs / 60)} min ${secs % 60} sec.`;
+    },
+    veinoff() { S.frenzyUntil = 0; return "Boost stopped."; },
     autos() { for (const k in AUTOS) { S.autos[k] = 1; S[AUTOS[k].flag] = true; } return "All auto-buys unlocked and switched on."; },
     shop() {
       let n = 0;
       while (n < 2000) { const u = availableUps()[0]; if (!u) break; S.ups[u.id] = 1; rebuildUps(); n++; }
       upsKey = ""; return `Installed ${n} workshop upgrades for free.`;
     },
-    rigs() { const t = visibleTiers(); for (let i = 0; i < t; i++) S.rigs[i] = (S.rigs[i] || 0) + 100; return `Added 100 of each of ${t} rigs.`; },
-    bit() { S.bit += 25; return "Bit sharpened 25 levels."; },
-    samples() { S.samples = add(S.samples, fromNum(1000)); return "Added 1000 core samples."; },
+    rigs() {
+      const k = Math.floor(num("adm-rigs", 1, 100000, 100)), t = visibleTiers();
+      for (let i = 0; i < t; i++) S.rigs[i] = (S.rigs[i] || 0) + k;
+      return `Added ${k.toLocaleString("en-US")} of each of ${t} rigs.`;
+    },
+    bit() { const k = Math.floor(num("adm-bit", 1, 100000, 25)); S.bit += k; return `Bit sharpened ${k.toLocaleString("en-US")} levels.`; },
+    samples() { const k = num("adm-samples", 1, 1e300, 1000); S.samples = add(S.samples, fromNum(k)); return `Added ${fmtMul(k)} core samples.`; },
     geode() { if (geodeEl) { geodeEl.remove(); geodeEl = null; } spawnGeode(); $("adm").hidden = true; return "Geode spawned."; },
-    vein() { S.frenzyUntil = Date.now() + 300000; return "Rich vein: all output ×5 for 5 minutes."; },
   };
   document.querySelectorAll("[data-adm]").forEach(b => b.addEventListener("click", () => {
     const msg = ADMIN[b.dataset.adm]();
