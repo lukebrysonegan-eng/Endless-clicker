@@ -191,6 +191,7 @@ html.sideways .acct-wrap { position: absolute; }
 .adm-grid .btn { width: 100%; }
 .adm-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .adm-row input { font: inherit; font-size: 1rem; width: 90px; padding: 7px 8px; border: 1.5px solid var(--ink); background: var(--panel); color: var(--ink); -webkit-user-select: text; user-select: text; }
+.acct-remind { margin: 0; padding: 10px 12px; border-left: 4px solid var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .acct-msg { margin: 0; font-size: 0.85rem; color: var(--accent); min-height: 1.2em; }
 .acct-row { display: flex; gap: 8px; flex-wrap: wrap; }
 .board table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
@@ -519,7 +520,7 @@ html.sideways .toast { position: absolute; bottom: 70px; top: auto; max-width: 3
         <p class="acct-msg" id="acct-msg" role="status"></p>
         <button class="btn primary" type="submit" id="acct-go">Create account</button>
       </form>
-      <p class="board-note">You don't need an account to play. An account keeps your game on every device you sign in on and puts you on the leaderboard. Don't use your real name, and write your password down: it can't be reset.</p>
+      <p class="board-note">Don't use your real name, and write your password down: it can't be reset.</p>
     </div>
     <div id="acct-in" class="acct-form" hidden>
       <p class="board-note">Signed in as <b id="acct-name"></b>. Your game saves to your account. Sign in with the same username and password on another device to keep playing there.</p>
@@ -534,9 +535,10 @@ html.sideways .toast { position: absolute; bottom: 70px; top: auto; max-width: 3
       </form>
       <p class="board-note">Don't use your real name.</p>
     </div>
-    <div id="acct-off" class="acct-form" hidden>
-      <p class="board-note">Accounts aren't switched on for this website yet. Your game is still saved on this device, and you don't need an account to play.</p>
-      <p class="board-note">When accounts are on, signing in puts you on the leaderboard and lets you keep playing on other devices.</p>
+    <div id="acct-remind" class="acct-form" hidden>
+      <p class="acct-remind"><b>Reminder:</b> you don't need to sign in to play. Your game is already saved on this device.</p>
+      <p class="board-note">Signing in puts you on the leaderboard and lets you keep playing on your other devices.</p>
+      <button class="btn primary" type="button" id="acct-want">I still want to sign in</button>
     </div>
     <div class="acct-row"><button class="btn" type="button" id="acct-close">Close</button></div>
   </div>
@@ -734,7 +736,7 @@ html.sideways .toast { position: absolute; bottom: 70px; top: auto; max-width: 3
     } catch (e) { cloudDoc = null; }
   }
   // ---------- Leaderboard: everyone reads the top 100, each player writes only their own entry ----------
-  let claudeAcct = false;
+  let claudeAcct = false, wantSignIn = false;
   let boardRef = null, boardBusy = false, boardSent = null, boardUid = null, boardCanWrite = true, boardOnline = false, account = null;
   const cleanName = n => String(n || "").replace(/[^\p{L}\p{N} _.\-]/gu, "").replace(/\s+/g, " ").trim().slice(0, 16);
   function startBoard(db, uid) {
@@ -860,10 +862,11 @@ html.sideways .toast { position: absolute; bottom: 70px; top: auto; max-width: 3
     const name = mode === "online" ? (account && account.username) : mode === "claude" ? (S.nick || "Account") : "";
     $("acct-label").textContent = name || "Sign in";
     $("acct-btn").classList.toggle("in", !!name);
-    $("acct-out").hidden = mode !== "online" || !!account;
+    const out = mode !== "claude" && !account;
+    $("acct-remind").hidden = !out || wantSignIn;
+    $("acct-out").hidden = !out || !wantSignIn;
     $("acct-in").hidden = mode !== "online" || !account;
     $("acct-claude").hidden = mode !== "claude";
-    $("acct-off").hidden = mode !== "off";
     if (account) $("acct-name").textContent = account.username;
     if (mode === "claude") $("acct-nick").value = S.nick || "";
   }
@@ -876,7 +879,6 @@ html.sideways .toast { position: absolute; bottom: 70px; top: auto; max-width: 3
   }
   // Account window buttons are wired only when online accounts are switched on.
   function wireAccount() {
-    document.querySelectorAll(".acct-tabs button").forEach(b => b.addEventListener("click", () => setTab(b.dataset.tab)));
     $("acct-form").addEventListener("submit", async ev => {
       ev.preventDefault();
       if (!sb) return;
@@ -1460,8 +1462,15 @@ html.sideways .toast { position: absolute; bottom: 70px; top: auto; max-width: 3
 
   // Sign in tab: opens the account window. Works in the Claude version, the website, and with accounts switched off.
   $("acct-btn").addEventListener("click", () => {
-    updateAcct(); $("acct-msg").textContent = ""; $("acct-nick-msg").textContent = ""; $("acct").hidden = false;
-    if (sb && !account) $("acct-user").focus();
+    wantSignIn = false; updateAcct(); $("acct-msg").textContent = ""; $("acct-nick-msg").textContent = ""; $("acct").hidden = false;
+  });
+  $("acct-want").addEventListener("click", () => { wantSignIn = true; updateAcct(); $("acct-user").focus(); });
+  document.querySelectorAll(".acct-tabs button").forEach(b => b.addEventListener("click", () => setTab(b.dataset.tab)));
+  // Without the online accounts project, the form can't reach a server yet, so say so plainly.
+  $("acct-form").addEventListener("submit", ev => {
+    if (sb) return;
+    ev.preventDefault();
+    $("acct-msg").textContent = "Sign-in isn't ready on this website yet, so nothing was sent. Your game is still saved on this device.";
   });
   $("acct-close").addEventListener("click", () => { $("acct").hidden = true; });
   $("acct").addEventListener("click", ev => { if (ev.target === $("acct")) $("acct").hidden = true; });
