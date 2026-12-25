@@ -240,7 +240,7 @@ footer.foot { display: flex; flex-wrap: wrap; justify-content: space-between; ga
 footer.foot button { background: none; border: 0; padding: 0; color: var(--muted); text-decoration: underline; cursor: pointer; font-size: 0.8rem; }
 
 .toast {
-  position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%);
+  position: fixed; left: 50%; bottom: calc(74px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%);
   background: var(--ink); color: var(--panel); padding: 10px 16px; font-size: 0.9rem; max-width: calc(100% - 32px);
   z-index: 20; pointer-events: none;
 }
@@ -283,6 +283,39 @@ footer.foot button { background: none; border: 0; padding: 0; color: var(--muted
   .stratum-now .name { font-size: 1.25rem; }
   .toast { bottom: auto; top: calc(8px + env(safe-area-inset-top, 0px)); }
 }
+/* Bottom tab bar: Clicker, Upgrades, Leaderboard */
+.tabbar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 15; display: flex; justify-content: center;
+  background: var(--panel); border-top: 1.5px solid var(--ink);
+  padding: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+}
+.tabbar button {
+  flex: 1 1 0; max-width: 260px; min-height: 58px; border: 0; background: transparent; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 6px 4px;
+  font-family: var(--font-display); font-weight: 600; font-size: 0.95rem; text-transform: uppercase; letter-spacing: 0.03em; color: var(--muted);
+}
+.tabbar button + button { border-left: 1px solid var(--grid); }
+.tabbar svg { width: 24px; height: 24px; }
+.tabbar button[aria-pressed="true"] { color: var(--accent); box-shadow: inset 0 3px 0 var(--accent); }
+#stage .sheet { padding-bottom: calc(66px + env(safe-area-inset-bottom, 0px)); }
+.board-off { display: none; padding: 18px 16px; flex-direction: column; gap: 8px; }
+.board-off h2 { font-family: var(--font-display); font-size: 1.25rem; font-weight: 600; margin: 0; text-transform: uppercase; letter-spacing: 0.04em; }
+.board-off p { margin: 0; color: var(--muted); }
+/* Clicker: everything but the leaderboard. Narrow screens hide the shop so the drill has the room. */
+:root[data-view="clicker"] .board { display: none; }
+@media (max-width: 960px) { :root[data-view="clicker"] .yard { display: none; } }
+/* Upgrades: only the rig yard and workshop */
+:root[data-view="upgrades"] .main, :root[data-view="board"] .main { grid-template-columns: minmax(0, 1fr); }
+:root[data-view="upgrades"] .column, :root[data-view="upgrades"] .floor { display: none; }
+:root[data-view="upgrades"] .yard { width: 100%; max-width: 760px; margin: 0 auto; position: static; max-height: none; overflow: visible; }
+/* Leaderboard: only the board */
+:root[data-view="board"] .column, :root[data-view="board"] .yard,
+:root[data-view="board"] .floor > :not(.board):not(.board-off) { display: none; }
+:root[data-view="board"] .floor { width: 100%; max-width: 760px; margin: 0 auto; }
+:root[data-view="board"] .board-wrap { max-height: none; }
+:root[data-view="board"] #board[hidden] + .board-off { display: flex; }
+:root.sideways[data-view="clicker"] .yard { display: flex; }
+
 /* Sideways mode: rotates the whole game for phones that have rotation lock on. */
 .turn { display: none; border: 1.5px solid var(--ink); background: transparent; padding: 6px 10px; cursor: pointer;
   font-family: var(--font-display); font-weight: 600; font-size: 0.95rem; text-transform: uppercase; letter-spacing: 0.03em; }
@@ -315,7 +348,7 @@ html.sideways .brand p { display: none; }
 html.sideways .total .v { font-size: 1.1rem; }
 html.sideways .total.ore .v { font-size: 1.35rem; }
 html.sideways .stratum-now .name { font-size: 1.25rem; }
-html.sideways .toast { position: absolute; bottom: 10px; top: auto; max-width: 360px; font-size: 0.82rem; padding: 7px 12px; }
+html.sideways .toast { position: absolute; bottom: 70px; top: auto; max-width: 360px; font-size: 0.82rem; padding: 7px 12px; }
 @media (prefers-reduced-motion: reduce) {
   .floater { animation: fade .9s ease-out forwards; }
   @keyframes fade { from { opacity: 1; transform: translate(-50%, 0); } to { opacity: 0; transform: translate(-50%, 0); } }
@@ -406,6 +439,11 @@ html.sideways .toast { position: absolute; bottom: 10px; top: auto; max-width: 3
         </div>
       </div>
 
+      <div class="panel board-off">
+        <h2>Leaderboard</h2>
+        <p>The leaderboard is on in the Claude version of the game. On this website it turns on once accounts are set up.</p>
+      </div>
+
       <div class="panel log">
         <h2>Bore log</h2>
         <div class="log-wrap">
@@ -440,6 +478,11 @@ html.sideways .toast { position: absolute; bottom: 10px; top: auto; max-width: 3
     <span><button id="wipe">Wipe save</button></span>
   </footer>
 </div>
+<nav class="tabbar" aria-label="Screens">
+  <button type="button" data-view="clicker" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="7.5" r="2.6" fill="currentColor"/><circle cx="8" cy="14.5" r="2.6" fill="currentColor"/><circle cx="16" cy="14.5" r="2.6" fill="currentColor"/></svg>Clicker</button>
+  <button type="button" data-view="upgrades" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13l8-8 8 8M4 20l8-8 8 8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/></svg>Upgrades</button>
+  <button type="button" data-view="board" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6v17H9zM2 10h6v11H2zM16 13h6v8h-6z" fill="currentColor"/></svg>Leaderboard</button>
+</nav>
 <div class="toast" id="toast" hidden></div>
 <div class="acct-wrap" id="acct" hidden>
   <div class="panel acct-box" role="dialog" aria-modal="true" aria-labelledby="acct-title">
@@ -955,7 +998,7 @@ html.sideways .toast { position: absolute; bottom: 10px; top: auto; max-width: 3
   let holding = false, holdAcc = 0, holdPos = null;
   document.addEventListener("pointerdown", ev => {
     if (ev.button !== 0) return;
-    if (ev.target.closest("button:not(#bit), a, input, select, textarea, .yard, .toast, footer, .board, .acct-wrap")) return;
+    if (ev.target.closest("button:not(#bit), a, input, select, textarea, .yard, .toast, footer, .board, .board-off, .acct-wrap, .tabbar")) return;
     holding = true; holdAcc = 0; holdPos = { clientX: ev.clientX, clientY: ev.clientY };
     strike(ev);
   });
@@ -1377,6 +1420,19 @@ html.sideways .toast { position: absolute; bottom: 10px; top: auto; max-width: 3
   document.addEventListener("visibilitychange", () => { if (document.hidden) save(); });
   window.addEventListener("pagehide", save);
 
+  // Bottom tabs: Clicker, Upgrades, Leaderboard
+  const VIEW_KEY = "deep-bore-view";
+  function setView(v) {
+    root.dataset.view = v;
+    document.querySelectorAll(".tabbar [data-view]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.view === v)));
+    try { localStorage.setItem(VIEW_KEY, v); } catch (e) {}
+  }
+  document.querySelectorAll(".tabbar [data-view]").forEach(b => b.addEventListener("click", () => {
+    setView(b.dataset.view);
+    const sheet = document.querySelector(".sheet");
+    if (root.classList.contains("sideways")) sheet.scrollTop = 0; else window.scrollTo(0, 0);
+  }));
+
   // Sideways mode: off -> turned right -> turned left -> off
   const TURN_KEY = "deep-bore-turn", turnBtn = $("turn"), root = document.documentElement;
   const TURN_LABEL = { off: "Play sideways", cw: "Turn other way", ccw: "Back upright" };
@@ -1396,6 +1452,8 @@ html.sideways .toast { position: absolute; bottom: 10px; top: auto; max-width: 3
   window.addEventListener("resize", sizeStage);
   let savedTurn = "off"; try { savedTurn = localStorage.getItem(TURN_KEY) || "off"; } catch (e) {}
   setTurn(TURN_LABEL[savedTurn] ? savedTurn : "off");
+  let savedView = "clicker"; try { savedView = localStorage.getItem(VIEW_KEY) || "clicker"; } catch (e) {}
+  setView(["clicker", "upgrades", "board"].includes(savedView) ? savedView : "clicker");
 
   window.claude?.hot?.snapshot?.(() => ({ state: S }));
   window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
