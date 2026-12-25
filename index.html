@@ -179,6 +179,12 @@ html.sideways .acct-wrap { position: absolute; }
 .acct-remind { margin: 0; padding: 10px 12px; border-left: 4px solid var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .acct-msg { margin: 0; font-size: 0.85rem; color: var(--accent); min-height: 1.2em; }
 .acct-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.move { border-top: 1px solid var(--grid); padding-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+.move h3 { font-family: var(--font-display); font-size: 1.05rem; font-weight: 600; margin: 0; text-transform: uppercase; letter-spacing: 0.03em; }
+.move textarea {
+  font-family: var(--font-mono); font-size: 16px; width: 100%; min-height: 72px; resize: vertical; padding: 8px; word-break: break-all;
+  border: 1.5px solid var(--ink); background: var(--panel); color: var(--ink); -webkit-user-select: text; user-select: text;
+}
 .board table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
 .board td, .board th { text-align: left; padding: 6px 6px; border-bottom: 1px solid var(--grid); }
 .board th { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.12em; color: var(--muted); font-weight: 600; }
@@ -521,6 +527,17 @@ html.sideways .toast { position: absolute; bottom: 70px; top: auto; max-width: 3
       <p class="acct-remind"><b>Reminder:</b> you don't need to sign in to play. Your game is already saved on this device.</p>
       <p class="board-note">Signing in puts you on the leaderboard and lets you keep playing on your other devices.</p>
       <button class="btn primary" type="button" id="acct-want">I still want to sign in</button>
+    </div>
+    <div class="move" id="move">
+      <h3>Save code</h3>
+      <p class="board-note">Move your game to another device without an account. Copy your code, send it to yourself (Notes, Messages or email), then paste it into the game on the other device.</p>
+      <div class="acct-row">
+        <button class="btn primary" type="button" id="code-make">Copy my save code</button>
+        <button class="btn" type="button" id="code-open">Load a save code</button>
+      </div>
+      <textarea id="code-box" hidden spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Save code"></textarea>
+      <div class="acct-row" id="code-load-row" hidden><button class="btn primary" type="button" id="code-load">Load this game</button></div>
+      <p class="acct-msg" id="code-msg" role="status"></p>
     </div>
     <div class="acct-row"><button class="btn" type="button" id="acct-close">Close</button></div>
   </div>
@@ -1445,8 +1462,58 @@ html.sideways .toast { position: absolute; bottom: 70px; top: auto; max-width: 3
   // Sign in tab: opens the account window. Works in the Claude version, the website, and with accounts switched off.
   $("acct-btn").addEventListener("click", () => {
     wantSignIn = false; updateAcct(); $("acct-msg").textContent = ""; $("acct-nick-msg").textContent = ""; $("acct").hidden = false;
+    $("code-box").hidden = true; $("code-load-row").hidden = true; $("code-msg").textContent = "";
   });
   $("acct-want").addEventListener("click", () => { wantSignIn = true; updateAcct(); $("acct-user").focus(); });
+
+  // ---------- Save codes: the whole save, squeezed and turned into text, to paste on another device ----------
+  const CODE_TAG = "DEEPBORE1-";
+  const b64 = bytes => { let t = ""; for (let i = 0; i < bytes.length; i += 0x8000) t += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(t).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
+  const unb64 = str => { const t = atob(str.replace(/-/g, "+").replace(/_/g, "/")); const a = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) a[i] = t.charCodeAt(i); return a; };
+  const squeeze = async (bytes, how) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(how)).arrayBuffer());
+  async function makeCode() {
+    const raw = new TextEncoder().encode(pack(S));
+    if (window.CompressionStream) { try { return CODE_TAG + "z" + b64(await squeeze(raw, new CompressionStream("deflate-raw"))); } catch (e) {} }
+    return CODE_TAG + "p" + b64(raw);
+  }
+  async function readCode(code) {
+    code = String(code || "").replace(/\s+/g, "");
+    if (!code.startsWith(CODE_TAG)) throw new Error("bad");
+    const kind = code[CODE_TAG.length], bytes = unb64(code.slice(CODE_TAG.length + 1));
+    let raw;
+    if (kind === "z") { if (!window.DecompressionStream) throw new Error("old"); raw = await squeeze(bytes, new DecompressionStream("deflate-raw")); }
+    else if (kind === "p") raw = bytes;
+    else throw new Error("bad");
+    const data = unpack(new TextDecoder().decode(raw));
+    if (!data || typeof data !== "object" || !("life" in data) || !Array.isArray(data.rigs)) throw new Error("bad");
+    return data;
+  }
+  let codeArmed = false;
+  const codeMsg = t => $("code-msg").textContent = t;
+  $("code-make").addEventListener("click", async () => {
+    save(false);
+    const code = await makeCode(), box = $("code-box");
+    box.value = code; box.readOnly = true; box.hidden = false; $("code-load-row").hidden = true;
+    try { await navigator.clipboard.writeText(code); codeMsg("Copied! Paste it somewhere safe, like Notes or a message to yourself."); }
+    catch (e) { box.focus(); box.select(); codeMsg("Your code is in the box. Select all of it and copy it."); }
+  });
+  $("code-open").addEventListener("click", () => {
+    const box = $("code-box");
+    box.value = ""; box.readOnly = false; box.hidden = false; box.placeholder = "Paste your save code here"; $("code-load-row").hidden = false;
+    codeArmed = false; $("code-load").textContent = "Load this game"; codeMsg(""); box.focus();
+  });
+  $("code-box").addEventListener("input", () => { codeArmed = false; $("code-load").textContent = "Load this game"; });
+  $("code-load").addEventListener("click", async () => {
+    let data;
+    try { data = await readCode($("code-box").value); }
+    catch (e) { codeMsg(e.message === "old" ? "This browser is too old to open that code. Try updating it." : "That code didn't work. Make sure you copied all of it."); return; }
+    if (!codeArmed) { codeArmed = true; $("code-load").textContent = "Tap again to replace this game"; codeMsg("This replaces the game on this device with the one in the code."); return; }
+    codeArmed = false; $("code-load").textContent = "Load this game";
+    data.last = Date.now(); // no extra offline ore for moving the game
+    adopt(Object.assign(fresh(), data), true); save(); updateAcct();
+    $("code-box").value = ""; $("code-box").hidden = true; $("code-load-row").hidden = true; codeMsg("");
+    $("acct").hidden = true; toast("Game loaded from your save code.", 3500);
+  });
   document.querySelectorAll(".acct-tabs button").forEach(b => b.addEventListener("click", () => setTab(b.dataset.tab)));
   // Without the online accounts project, the form can't reach a server yet, so say so plainly.
   $("acct-form").addEventListener("submit", ev => {
