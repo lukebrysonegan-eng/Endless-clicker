@@ -320,7 +320,8 @@ footer.foot button { background: none; border: 0; padding: 0; color: var(--muted
 .tabbar svg { width: 24px; height: 24px; flex: none; }
 .tabbar span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #acct-btn.in { color: var(--ink); }
-@media (max-width: 440px) { .tabbar button { font-size: 0.82rem; letter-spacing: 0.01em; } }
+@media (max-width: 440px) { .tabbar button { font-size: 0.82rem; letter-spacing: 0.01em; } .tabbar.five button { font-size: 0.7rem; padding-inline: 2px; } }
+#adm-tab { color: var(--accent); }
 .tabbar button[aria-pressed="true"] { color: var(--accent); box-shadow: inset 0 3px 0 var(--accent); }
 #stage .sheet { padding-bottom: calc(66px + env(safe-area-inset-bottom, 0px)); }
 .board-off { display: none; padding: 18px 16px; flex-direction: column; gap: 8px; }
@@ -506,10 +507,11 @@ html.sideways .toast { position: absolute; bottom: 70px; top: auto; max-width: 3
   </footer>
 </div>
 <nav class="tabbar" aria-label="Screens">
-  <button type="button" data-view="clicker" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="7.5" r="2.6" fill="currentColor"/><circle cx="8" cy="14.5" r="2.6" fill="currentColor"/><circle cx="16" cy="14.5" r="2.6" fill="currentColor"/></svg>Clicker</button>
-  <button type="button" data-view="upgrades" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13l8-8 8 8M4 20l8-8 8 8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/></svg>Upgrades</button>
-  <button type="button" data-view="board" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6v17H9zM2 10h6v11H2zM16 13h6v8h-6z" fill="currentColor"/></svg>Leaderboard</button>
+  <button type="button" data-view="clicker" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="7.5" r="2.6" fill="currentColor"/><circle cx="8" cy="14.5" r="2.6" fill="currentColor"/><circle cx="16" cy="14.5" r="2.6" fill="currentColor"/></svg><span>Clicker</span></button>
+  <button type="button" data-view="upgrades" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13l8-8 8 8M4 20l8-8 8 8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/></svg><span>Upgrades</span></button>
+  <button type="button" data-view="board" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6v17H9zM2 10h6v11H2zM16 13h6v8h-6z" fill="currentColor"/></svg><span>Leaderboard</span></button>
   <button type="button" id="acct-btn" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4.2" fill="currentColor"/><path d="M3.5 21c0-4.7 3.8-7.5 8.5-7.5s8.5 2.8 8.5 7.5z" fill="currentColor"/></svg><span id="acct-label">Sign in</span></button>
+  <button type="button" id="adm-tab" hidden aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.9 6.6 7.1.6-5.4 4.7 1.6 7L12 17.2 5.8 20.9l1.6-7L2 9.2l7.1-.6z" fill="currentColor"/></svg><span>Admin</span></button>
 </nav>
 <div class="toast" id="toast" hidden></div>
 <div class="acct-wrap" id="acct" hidden>
@@ -1426,7 +1428,34 @@ html.sideways .toast { position: absolute; bottom: 70px; top: auto; max-width: 3
   }
 
   // ---------- Admin commands: secret panel. Type "admin" on a keyboard, or tap the stats line at the bottom 5 times. ----------
-  function openAdmin() { $("adm-msg").textContent = ""; $("adm").hidden = false; }
+  // Who gets admin: in the Claude version only the game's owner. On the website, a device that has been unlocked
+  // once (the secret word, 5 taps, or the #admin link) keeps an Admin button at the bottom.
+  const ADMIN_KEY = "deep-bore-admin";
+  let adminAllowed = !window.claude?.use; // Claude version waits for the owner check
+  function showAdminTab() { $("adm-tab").hidden = false; document.querySelector(".tabbar").classList.add("five"); }
+  function unlockAdmin() {
+    if (!adminAllowed) return false;
+    try { localStorage.setItem(ADMIN_KEY, "1"); } catch (e) {}
+    showAdminTab(); return true;
+  }
+  function openAdmin() { if (!unlockAdmin()) return; $("adm-msg").textContent = ""; $("adm").hidden = false; }
+  $("adm-tab").addEventListener("click", openAdmin);
+  (async () => {
+    if (window.claude?.use) {
+      try {
+        const u = await window.claude.use("user");
+        if (u && await u.isOwner()) { adminAllowed = true; showAdminTab(); }
+      } catch (e) {}
+      return;
+    }
+    let saved = null; try { saved = localStorage.getItem(ADMIN_KEY); } catch (e) {}
+    if (saved === "1") showAdminTab();
+    if (location.hash === "#admin") {
+      unlockAdmin();
+      try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {}
+      toast("Admin unlocked on this device. Tap Admin at the bottom.", 4000);
+    }
+  })();
   let typed = "";
   document.addEventListener("keydown", ev => {
     if (ev.target.closest && ev.target.closest("input, textarea")) return;
