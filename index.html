@@ -172,6 +172,10 @@ html.sideways .acct-wrap { position: absolute; }
   -webkit-user-select: text; user-select: text;
 }
 .acct-form input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.adm-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.adm-grid .btn { width: 100%; }
+.adm-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.adm-row input { font: inherit; font-size: 1rem; width: 90px; padding: 7px 8px; border: 1.5px solid var(--ink); background: var(--panel); color: var(--ink); -webkit-user-select: text; user-select: text; }
 .acct-msg { margin: 0; font-size: 0.85rem; color: var(--accent); min-height: 1.2em; }
 .acct-row { display: flex; gap: 8px; flex-wrap: wrap; }
 .board table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
@@ -460,6 +464,25 @@ html.sideways .toast { position: absolute; bottom: 10px; top: auto; max-width: 3
     <div class="acct-row"><button class="btn" type="button" id="acct-close">Close</button></div>
   </div>
 </div>
+<div class="acct-wrap" id="adm" hidden>
+  <div class="panel acct-box" role="dialog" aria-modal="true" aria-labelledby="adm-title">
+    <h2 id="adm-title">Admin commands</h2>
+    <div class="adm-row"><span>Add 10^</span><input id="adm-pow" type="number" min="1" max="100000" value="100" inputmode="numeric"><span>ore</span><button class="btn primary" type="button" data-adm="ore">Add</button></div>
+    <div class="adm-grid">
+      <button class="btn" type="button" data-adm="x1000">Ore ×1000</button>
+      <button class="btn" type="button" data-adm="autos">Unlock all auto-buys</button>
+      <button class="btn" type="button" data-adm="shop">Buy whole workshop</button>
+      <button class="btn" type="button" data-adm="rigs">+100 of every rig</button>
+      <button class="btn" type="button" data-adm="bit">+25 bit levels</button>
+      <button class="btn" type="button" data-adm="samples">+1000 core samples</button>
+      <button class="btn" type="button" data-adm="geode">Spawn a geode</button>
+      <button class="btn" type="button" data-adm="vein">Rich vein 5 min</button>
+    </div>
+    <p class="acct-msg" id="adm-msg" role="status"></p>
+    <p class="board-note">Using admin commands takes this save off the leaderboard, so it stays fair for other players. Wipe save to compete again.</p>
+    <div class="acct-row"><button class="btn" type="button" id="adm-close">Close</button></div>
+  </div>
+</div>
 </div>
 
 <script>
@@ -657,7 +680,7 @@ html.sideways .toast { position: absolute; bottom: 10px; top: auto; max-width: 3
     $("board-join").hidden = boardOnline || !!S.nick || !boardCanWrite;
   }
   async function postScore(force) {
-    if (!boardRef || !S.nick || !boardCanWrite || boardBusy || S.life === NEG) return;
+    if (!boardRef || !S.nick || !boardCanWrite || boardBusy || S.life === NEG || S.admin) return;
     const entry = { name: S.nick, score: S.life, depth: S.best || 0 };
     if (!force && boardSent && boardSent.score === entry.score && boardSent.name === entry.name) return;
     boardBusy = true;
@@ -684,6 +707,7 @@ html.sideways .toast { position: absolute; bottom: 10px; top: auto; max-width: 3
     });
     if (!boardCanWrite) return;
     const note = $("board-note");
+    if (S.admin) { note.textContent = "Admin commands were used on this save, so it's not on the leaderboard. Wipe save to compete again."; return; }
     if (boardOnline && !account) {
       note.textContent = docs.length ? "Tap Sign in at the top to make an account and get on the board." : "Nobody's on the board yet. Tap Sign in at the top to make an account and be first.";
       return;
@@ -1300,6 +1324,48 @@ html.sideways .toast { position: absolute; bottom: 10px; top: auto; max-width: 3
     requestAnimationFrame(frame);
     connectCloud().then(startOnline);
   }
+
+  // ---------- Admin commands: secret panel. Type "admin" on a keyboard, or tap the stats line at the bottom 5 times. ----------
+  function openAdmin() { $("adm-msg").textContent = ""; $("adm").hidden = false; }
+  let typed = "";
+  document.addEventListener("keydown", ev => {
+    if (ev.target.closest && ev.target.closest("input, textarea")) return;
+    if (ev.key === "Escape") { $("adm").hidden = true; return; }
+    if (ev.key.length !== 1) return;
+    typed = (typed + ev.key.toLowerCase()).slice(-5);
+    if (typed === "admin") { typed = ""; openAdmin(); }
+  });
+  let taps = 0, tapTimer = null;
+  $("f-stats").addEventListener("click", () => {
+    taps++; clearTimeout(tapTimer); tapTimer = setTimeout(() => taps = 0, 1500);
+    if (taps >= 5) { taps = 0; openAdmin(); }
+  });
+  $("adm-close").addEventListener("click", () => $("adm").hidden = true);
+  $("adm").addEventListener("click", ev => { if (ev.target === $("adm")) $("adm").hidden = true; });
+  const ADMIN = {
+    ore() {
+      const n = Math.max(1, Math.min(100000, Math.floor(Number($("adm-pow").value) || 0)));
+      gain(n); return `Added 10^${n} ore.`;
+    },
+    x1000() { if (S.ore === NEG) gain(3); else gain(S.ore + Math.log10(999)); return "Ore ×1000."; },
+    autos() { for (const k in AUTOS) { S.autos[k] = 1; S[AUTOS[k].flag] = true; } return "All auto-buys unlocked and switched on."; },
+    shop() {
+      let n = 0;
+      while (n < 2000) { const u = availableUps()[0]; if (!u) break; S.ups[u.id] = 1; rebuildUps(); n++; }
+      upsKey = ""; return `Installed ${n} workshop upgrades for free.`;
+    },
+    rigs() { const t = visibleTiers(); for (let i = 0; i < t; i++) S.rigs[i] = (S.rigs[i] || 0) + 100; return `Added 100 of each of ${t} rigs.`; },
+    bit() { S.bit += 25; return "Bit sharpened 25 levels."; },
+    samples() { S.samples = add(S.samples, fromNum(1000)); return "Added 1000 core samples."; },
+    geode() { if (geodeEl) { geodeEl.remove(); geodeEl = null; } spawnGeode(); $("adm").hidden = true; return "Geode spawned."; },
+    vein() { S.frenzyUntil = Date.now() + 300000; return "Rich vein: all output ×5 for 5 minutes."; },
+  };
+  document.querySelectorAll("[data-adm]").forEach(b => b.addEventListener("click", () => {
+    const msg = ADMIN[b.dataset.adm]();
+    S.admin = 1;
+    recompute(); buildShop(); updateShop(); updateUps(); updateAutoBtn(); updatePrestige(); buildLog(false); save();
+    $("adm-msg").textContent = msg; toast(msg, 2000);
+  }));
 
   let wipeArmed = false;
   $("wipe").addEventListener("click", () => {
