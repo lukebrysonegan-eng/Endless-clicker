@@ -295,7 +295,10 @@ footer.foot button { background: none; border: 0; padding: 0; color: var(--muted
   font-family: var(--font-display); font-weight: 600; font-size: 0.95rem; text-transform: uppercase; letter-spacing: 0.03em; color: var(--muted);
 }
 .tabbar button + button { border-left: 1px solid var(--grid); }
-.tabbar svg { width: 24px; height: 24px; }
+.tabbar svg { width: 24px; height: 24px; flex: none; }
+.tabbar span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#acct-btn.in { color: var(--ink); }
+@media (max-width: 440px) { .tabbar button { font-size: 0.82rem; letter-spacing: 0.01em; } }
 .tabbar button[aria-pressed="true"] { color: var(--accent); box-shadow: inset 0 3px 0 var(--accent); }
 #stage .sheet { padding-bottom: calc(66px + env(safe-area-inset-bottom, 0px)); }
 .board-off { display: none; padding: 18px 16px; flex-direction: column; gap: 8px; }
@@ -368,7 +371,6 @@ html.sideways .toast { position: absolute; bottom: 70px; top: auto; max-width: 3
       <button class="autobuy" id="auto-all" data-auto="all" type="button" aria-pressed="false">Auto rigs</button>
       <button class="autobuy" id="auto-bit" data-auto="bit" type="button" aria-pressed="false">Auto bit</button>
       <button class="autobuy" id="auto-shop" data-auto="shop" type="button" aria-pressed="false">Auto workshop</button>
-      <button class="autobuy acct-btn" id="acct-btn" type="button" hidden>Sign in</button>
       <button class="turn" id="turn" type="button">Play sideways</button>
     </div>
     <div class="totals">
@@ -482,6 +484,7 @@ html.sideways .toast { position: absolute; bottom: 70px; top: auto; max-width: 3
   <button type="button" data-view="clicker" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="7.5" r="2.6" fill="currentColor"/><circle cx="8" cy="14.5" r="2.6" fill="currentColor"/><circle cx="16" cy="14.5" r="2.6" fill="currentColor"/></svg>Clicker</button>
   <button type="button" data-view="upgrades" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13l8-8 8 8M4 20l8-8 8 8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/></svg>Upgrades</button>
   <button type="button" data-view="board" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6v17H9zM2 10h6v11H2zM16 13h6v8h-6z" fill="currentColor"/></svg>Leaderboard</button>
+  <button type="button" id="acct-btn" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4.2" fill="currentColor"/><path d="M3.5 21c0-4.7 3.8-7.5 8.5-7.5s8.5 2.8 8.5 7.5z" fill="currentColor"/></svg><span id="acct-label">Sign in</span></button>
 </nav>
 <div class="toast" id="toast" hidden></div>
 <div class="acct-wrap" id="acct" hidden>
@@ -503,6 +506,19 @@ html.sideways .toast { position: absolute; bottom: 70px; top: auto; max-width: 3
     <div id="acct-in" class="acct-form" hidden>
       <p class="board-note">Signed in as <b id="acct-name"></b>. Your game saves to your account. Sign in with the same username and password on another device to keep playing there.</p>
       <div class="acct-row"><button class="btn" type="button" id="acct-signout">Sign out</button></div>
+    </div>
+    <div id="acct-claude" class="acct-form" hidden>
+      <p class="board-note">You're signed in with your Claude account, so your game already saves by itself. Open the game with the same Claude account on any device to keep playing there.</p>
+      <form class="acct-form" id="acct-nick-form">
+        <label>Leaderboard name<input id="acct-nick" type="text" maxlength="16" autocomplete="off" placeholder="Pick a nickname"></label>
+        <p class="acct-msg" id="acct-nick-msg" role="status"></p>
+        <button class="btn primary" type="submit">Save name</button>
+      </form>
+      <p class="board-note">Don't use your real name.</p>
+    </div>
+    <div id="acct-off" class="acct-form" hidden>
+      <p class="board-note">Accounts aren't switched on for this website yet. Your game is still saved on this device, and you don't need an account to play.</p>
+      <p class="board-note">When accounts are on, signing in puts you on the leaderboard and lets you keep playing on other devices.</p>
     </div>
     <div class="acct-row"><button class="btn" type="button" id="acct-close">Close</button></div>
   </div>
@@ -686,6 +702,7 @@ html.sideways .toast { position: absolute; bottom: 70px; top: auto; max-width: 3
       if (!db || !user) return;
       const uid = await user.id();
       if (!uid) return;
+      claudeAcct = true; updateAcct();
       startBoard(db, uid);
       const ref = db.doc("data/users/" + uid + "/save");
       const snap = await ref.get();
@@ -699,6 +716,7 @@ html.sideways .toast { position: absolute; bottom: 70px; top: auto; max-width: 3
     } catch (e) { cloudDoc = null; }
   }
   // ---------- Leaderboard: everyone reads the top 100, each player writes only their own entry ----------
+  let claudeAcct = false;
   let boardRef = null, boardBusy = false, boardSent = null, boardUid = null, boardCanWrite = true, boardOnline = false, account = null;
   const cleanName = n => String(n || "").replace(/[^\p{L}\p{N} _.\-]/gu, "").replace(/\s+/g, " ").trim().slice(0, 16);
   function startBoard(db, uid) {
@@ -716,7 +734,7 @@ html.sideways .toast { position: absolute; bottom: 70px; top: auto; max-width: 3
       ev.preventDefault();
       const name = cleanName($("board-name").value);
       if (!name) { $("board-note").textContent = "Type a nickname first. Letters, numbers and spaces work."; return; }
-      S.nick = name; boardSent = null; showJoin(); postScore(true); save();
+      S.nick = name; boardSent = null; showJoin(); postScore(true); save(); updateAcct();
     });
   }
   function showJoin() {
@@ -752,7 +770,7 @@ html.sideways .toast { position: absolute; bottom: 70px; top: auto; max-width: 3
     const note = $("board-note");
     if (S.admin) { note.textContent = "Admin commands were used on this save, so it's not on the leaderboard. Wipe save to compete again."; return; }
     if (boardOnline && !account) {
-      note.textContent = docs.length ? "Tap Sign in at the top to make an account and get on the board." : "Nobody's on the board yet. Tap Sign in at the top to make an account and be first.";
+      note.textContent = docs.length ? "Tap Sign in at the bottom to make an account and get on the board." : "Nobody's on the board yet. Tap Sign in at the bottom to make an account and be first.";
       return;
     }
     if (!docs.length) note.textContent = S.nick ? "Saving your score…" : "Nobody's on the board yet. Pick a nickname to be first.";
@@ -773,7 +791,7 @@ html.sideways .toast { position: absolute; bottom: 70px; top: auto; max-width: 3
     if (window.claude?.use || !ONLINE.url || !ONLINE.key) return;
     try { if (!window.supabase) await loadScript(SUPABASE_JS); } catch (e) { return; }
     sb = window.supabase.createClient(ONLINE.url, ONLINE.key, { auth: { persistSession: true, autoRefreshToken: true, storageKey: "deep-bore-auth" } });
-    wireAccount(); $("acct-btn").hidden = false; updateAcct();
+    wireAccount(); updateAcct();
     boardOnline = true; $("board").hidden = false; showJoin(); refreshBoard();
     boardTimer = setInterval(refreshBoard, 30000);
     try { const { data } = await sb.auth.getSession(); if (data && data.session) await afterSignIn(data.session.user); } catch (e) {}
@@ -820,10 +838,16 @@ html.sideways .toast { position: absolute; bottom: 70px; top: auto; max-width: 3
     toast(loaded ? `Signed in as ${username}. Loaded your saved game.` : `Signed in as ${username}. Your game now saves to your account.`, 4000);
   }
   function updateAcct() {
-    const btn = $("acct-btn");
-    btn.innerHTML = account ? `${account.username}<small>Signed in</small>` : `Sign in<small>Play on any device</small>`;
-    $("acct-out").hidden = !!account; $("acct-in").hidden = !account;
+    const mode = sb ? "online" : claudeAcct ? "claude" : "off";
+    const name = mode === "online" ? (account && account.username) : mode === "claude" ? (S.nick || "Account") : "";
+    $("acct-label").textContent = name || "Sign in";
+    $("acct-btn").classList.toggle("in", !!name);
+    $("acct-out").hidden = mode !== "online" || !!account;
+    $("acct-in").hidden = mode !== "online" || !account;
+    $("acct-claude").hidden = mode !== "claude";
+    $("acct-off").hidden = mode !== "off";
     if (account) $("acct-name").textContent = account.username;
+    if (mode === "claude") $("acct-nick").value = S.nick || "";
   }
   function setTab(tab) {
     acctTab = tab;
@@ -835,10 +859,6 @@ html.sideways .toast { position: absolute; bottom: 70px; top: auto; max-width: 3
   // Account window buttons are wired only when online accounts are switched on.
   function wireAccount() {
     document.querySelectorAll(".acct-tabs button").forEach(b => b.addEventListener("click", () => setTab(b.dataset.tab)));
-    $("acct-btn").addEventListener("click", () => { updateAcct(); $("acct").hidden = false; if (!account) $("acct-user").focus(); });
-    $("acct-close").addEventListener("click", () => { $("acct").hidden = true; });
-    $("acct").addEventListener("click", ev => { if (ev.target === $("acct")) $("acct").hidden = true; });
-    document.addEventListener("keydown", ev => { if (ev.key === "Escape") $("acct").hidden = true; });
     $("acct-form").addEventListener("submit", async ev => {
       ev.preventDefault();
       if (!sb) return;
@@ -1419,6 +1439,24 @@ html.sideways .toast { position: absolute; bottom: 70px; top: auto; max-width: 3
   });
   document.addEventListener("visibilitychange", () => { if (document.hidden) save(); });
   window.addEventListener("pagehide", save);
+
+  // Sign in tab: opens the account window. Works in the Claude version, the website, and with accounts switched off.
+  $("acct-btn").addEventListener("click", () => {
+    updateAcct(); $("acct-msg").textContent = ""; $("acct-nick-msg").textContent = ""; $("acct").hidden = false;
+    if (sb && !account) $("acct-user").focus();
+  });
+  $("acct-close").addEventListener("click", () => { $("acct").hidden = true; });
+  $("acct").addEventListener("click", ev => { if (ev.target === $("acct")) $("acct").hidden = true; });
+  document.addEventListener("keydown", ev => { if (ev.key === "Escape") $("acct").hidden = true; });
+  $("acct-nick-form").addEventListener("submit", ev => {
+    ev.preventDefault();
+    const name = cleanName($("acct-nick").value);
+    if (!name) { $("acct-nick-msg").textContent = "Type a nickname first. Letters, numbers and spaces work."; return; }
+    S.nick = name; boardSent = null; showJoin(); postScore(true); save(); updateAcct();
+    $("acct").hidden = true;
+    toast(S.admin ? `Name saved: ${name}. Admin was used on this save, so it stays off the leaderboard.` : `You're on the leaderboard as ${name}.`, 3500);
+  });
+  updateAcct();
 
   // Bottom tabs: Clicker, Upgrades, Leaderboard
   const VIEW_KEY = "deep-bore-view";
